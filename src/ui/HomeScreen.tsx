@@ -1,16 +1,25 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
-import {Digest, engine} from '../native/engine';
+import {Digest, SearchResult, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
 
-// The first screen: browse every imported digest, grouped by source category,
-// each keeping its provenance (document and page). Import pulls the newest
-// Digest backup from the device's EXPORT folder. Search (#8) and the knowledge
-// map build out from here (see docs/adr).
+// The first screen: browse every imported digest grouped by source category, or
+// search across them, each row keeping its provenance (document and page).
+// Import pulls the newest Digest backup from the device's EXPORT folder. The
+// knowledge map builds out from here (see docs/adr).
 export default function HomeScreen(): React.JSX.Element {
   const [digests, setDigests] = useState<Digest[]>([]);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<SearchResult[]>([]);
 
   const load = useCallback(async () => {
     setDigests(await engine.all());
@@ -30,14 +39,24 @@ export default function HomeScreen(): React.JSX.Element {
     }
   }, [load]);
 
-  const groups = groupByCategory(digests);
+  const onSearch = useCallback(async (text: string) => {
+    setQuery(text);
+    if (text.trim() === '') {
+      setResults([]);
+      return;
+    }
+    setResults(await engine.search(text));
+  }, []);
 
   return (
     <View style={styles.root}>
       <View style={styles.header}>
         <Text style={styles.title}>SuperDigest</Text>
         <View style={styles.actions}>
-          <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
+          <Pressable
+            testID="superdigest-import"
+            onPress={onImport}
+            disabled={busy}>
             <Text style={styles.action}>{busy ? 'Importing...' : 'Import'}</Text>
           </Pressable>
           <Pressable testID="superdigest-close" onPress={close}>
@@ -46,28 +65,69 @@ export default function HomeScreen(): React.JSX.Element {
         </View>
       </View>
 
-      {digests.length === 0 ? (
-        <View style={styles.body}>
-          <Text style={styles.empty}>No digests imported yet</Text>
-          <Text style={styles.hint}>
-            Import a Digest backup to browse, search and connect your digests.
-          </Text>
-        </View>
-      ) : (
-        <ScrollView testID="superdigest-list" style={styles.list}>
-          {groups.map(group => (
-            <View key={group.category} style={styles.group}>
-              <Text style={styles.groupLabel}>
-                {group.label} ({group.digests.length})
-              </Text>
-              {group.digests.map(digest => (
-                <DigestRow key={digest.id} digest={digest} />
-              ))}
-            </View>
-          ))}
-        </ScrollView>
-      )}
+      <TextInput
+        testID="superdigest-search"
+        style={styles.search}
+        placeholder="Search digests"
+        value={query}
+        onChangeText={onSearch}
+      />
+
+      <Body digests={digests} query={query} results={results} />
     </View>
+  );
+}
+
+function Body({
+  digests,
+  query,
+  results,
+}: {
+  digests: Digest[];
+  query: string;
+  results: SearchResult[];
+}): React.JSX.Element {
+  if (query.trim() !== '') {
+    if (results.length === 0) {
+      return (
+        <View style={styles.body}>
+          <Text style={styles.empty}>No matches</Text>
+        </View>
+      );
+    }
+    return (
+      <ScrollView testID="superdigest-results" style={styles.list}>
+        {results.map(result => (
+          <DigestRow key={result.digest.id} digest={result.digest} />
+        ))}
+      </ScrollView>
+    );
+  }
+
+  if (digests.length === 0) {
+    return (
+      <View style={styles.body}>
+        <Text style={styles.empty}>No digests imported yet</Text>
+        <Text style={styles.hint}>
+          Import a Digest backup to browse, search and connect your digests.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView testID="superdigest-list" style={styles.list}>
+      {groupByCategory(digests).map(group => (
+        <View key={group.category} style={styles.group}>
+          <Text style={styles.groupLabel}>
+            {group.label} ({group.digests.length})
+          </Text>
+          {group.digests.map(digest => (
+            <DigestRow key={digest.id} digest={digest} />
+          ))}
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -105,6 +165,16 @@ const styles = StyleSheet.create({
   title: {fontSize: 22, fontWeight: '700', color: '#000000'},
   actions: {flexDirection: 'row'},
   action: {fontSize: 16, color: '#000000', marginLeft: 24},
+  search: {
+    marginHorizontal: 24,
+    marginTop: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#000000',
+    fontSize: 16,
+    color: '#000000',
+  },
   body: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32},
   empty: {fontSize: 18, fontWeight: '600', color: '#000000'},
   hint: {marginTop: 8, fontSize: 14, color: '#555555', textAlign: 'center'},

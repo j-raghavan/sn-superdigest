@@ -1,5 +1,6 @@
 const mockAll = jest.fn();
 const mockImportBackup = jest.fn();
+const mockSearch = jest.fn();
 
 jest.mock('sn-plugin-lib', () => ({
   PluginManager: {closePluginView: jest.fn()},
@@ -9,7 +10,7 @@ jest.mock('../src/native/engine', () => ({
   engine: {
     all: () => mockAll(),
     importBackup: () => mockImportBackup(),
-    search: jest.fn(),
+    search: (query: string) => mockSearch(query),
   },
 }));
 
@@ -21,6 +22,7 @@ import {makeDigest, textOf} from './helpers/render';
 beforeEach(() => {
   mockAll.mockReset();
   mockImportBackup.mockReset();
+  mockSearch.mockReset();
 });
 
 async function render(): Promise<ReactTestRenderer.ReactTestRenderer> {
@@ -29,6 +31,14 @@ async function render(): Promise<ReactTestRenderer.ReactTestRenderer> {
     renderer = ReactTestRenderer.create(<HomeScreen />);
   });
   return renderer!;
+}
+
+function type(renderer: ReactTestRenderer.ReactTestRenderer, text: string) {
+  return act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-search'})
+      .props.onChangeText(text);
+  });
 }
 
 test('shows the empty state when nothing is imported', async () => {
@@ -67,7 +77,7 @@ test('lists imported digests grouped by category with provenance', async () => {
 });
 
 test('import shows progress, pulls a backup, then reloads the list', async () => {
-  mockAll.mockResolvedValueOnce([]); // first load: empty
+  mockAll.mockResolvedValueOnce([]);
   let finishImport: (count: number) => void = () => {};
   mockImportBackup.mockReturnValueOnce(
     new Promise<number>(resolve => {
@@ -91,4 +101,47 @@ test('import shows progress, pulls a backup, then reloads the list', async () =>
 
   expect(mockImportBackup).toHaveBeenCalledTimes(1);
   expect(textOf(renderer.toJSON())).toContain('freshly imported');
+});
+
+test('searching shows ranked matches and hides the browse list', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'the quick brown fox', type: 'NOTE'}),
+    makeDigest({id: '2', text: 'unrelated note', type: 'NOTE'}),
+  ]);
+  mockSearch.mockResolvedValue([
+    {
+      digest: makeDigest({id: '1', text: 'the quick brown fox', type: 'NOTE'}),
+      score: 2.5,
+    },
+  ]);
+
+  const renderer = await render();
+  await type(renderer, 'fox');
+
+  const content = textOf(renderer.toJSON());
+  expect(mockSearch).toHaveBeenCalledWith('fox');
+  expect(content).toContain('the quick brown fox');
+  expect(content).not.toContain('unrelated note');
+});
+
+test('a search with no matches shows No matches', async () => {
+  mockAll.mockResolvedValue([]);
+  mockSearch.mockResolvedValue([]);
+  const renderer = await render();
+  await type(renderer, 'zzz');
+  expect(textOf(renderer.toJSON())).toContain('No matches');
+});
+
+test('clearing the query returns to the browse list', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'kept note', type: 'NOTE'}),
+  ]);
+  mockSearch.mockResolvedValue([]);
+  const renderer = await render();
+
+  await type(renderer, 'zzz');
+  expect(textOf(renderer.toJSON())).toContain('No matches');
+
+  await type(renderer, '');
+  expect(textOf(renderer.toJSON())).toContain('kept note');
 });
