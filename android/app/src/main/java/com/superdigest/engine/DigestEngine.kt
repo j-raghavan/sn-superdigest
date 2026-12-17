@@ -52,6 +52,10 @@ class DigestEngine {
         limit: Int = DigestSimilarity.DEFAULT_LIMIT,
     ): List<Neighbour> = similarity.related(digest, limit)
 
+    /** Groups of near-duplicate digests, so repeats are shown together, not as separate links. */
+    fun duplicates(threshold: Double = NearDuplicateFinder.DEFAULT_THRESHOLD): List<DuplicateGroup> =
+        NearDuplicateFinder(digests, similarity, threshold).groups()
+
     /** The imported digests as JSON (the normalized model), for the user to keep. */
     fun exportJson(): String = DigestExporter.toJson(digests)
 

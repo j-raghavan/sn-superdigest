@@ -75,6 +75,26 @@ class DigestEngineTest {
     }
 
     @Test
+    fun groupsNearDuplicateDigestsItImported() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"Deep work is valuable","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"deep work is valuable","sourcePath":"Note/b.note","creationTime":2},
+                      {"content":"gardening in spring","sourcePath":"Note/c.note","creationTime":3}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val groups = engine.duplicates()
+        assertEquals(1, groups.size)
+        assertEquals(2, groups.first().members.size)
+    }
+
+    @Test
     fun importingAnEmptyBackupLeavesTheEngineEmpty() {
         val engine = DigestEngine()
         engine.importBackup(snbak("knowledge.json" to "[]".toByteArray(Charsets.UTF_8)))
