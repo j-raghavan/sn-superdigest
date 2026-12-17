@@ -113,6 +113,78 @@ class DigestEngineTest {
         assertEquals(2, clusters.size)
     }
 
+    private fun linkBackup(): ByteArray =
+        snbak(
+            "knowledge.json" to
+                """
+                [
+                  {"content":"deep work focus","knowledgeBaseUniqueAttribute":"a","sourcePath":"Note/a.note","creationTime":1},
+                  {"content":"deep work attention","knowledgeBaseUniqueAttribute":"b","sourcePath":"Note/b.note","creationTime":2},
+                  {"content":"gardening tomatoes soil","knowledgeBaseUniqueAttribute":"c","sourcePath":"Note/c.note","creationTime":3}
+                ]
+                """.trimIndent().toByteArray(Charsets.UTF_8),
+        )
+
+    private fun digestA(engine: DigestEngine): Digest = engine.all().first { it.id == "a" }
+
+    @Test
+    fun rejectingALinkRemovesItFromRelated() {
+        val engine = DigestEngine()
+        engine.importBackup(linkBackup())
+        assertEquals(listOf("b"), engine.related(digestA(engine)).map { it.digest.id })
+
+        engine.links.reject("a", "b")
+        assertTrue(engine.related(digestA(engine)).isEmpty())
+    }
+
+    @Test
+    fun approvingAnExistingNeighbourMarksItConfirmed() {
+        val engine = DigestEngine()
+        engine.importBackup(linkBackup())
+        engine.links.approve("a", "b")
+
+        val neighbours = engine.related(digestA(engine))
+        assertEquals(listOf("b"), neighbours.map { it.digest.id })
+        assertTrue(neighbours.first().approved)
+    }
+
+    @Test
+    fun approvingANonOverlappingPairPinsItToTheTop() {
+        val engine = DigestEngine()
+        engine.importBackup(linkBackup())
+        engine.links.approve("a", "c")
+        engine.links.approve("a", "ghost") // an id no longer present is simply ignored
+
+        val neighbours = engine.related(digestA(engine))
+        assertEquals("c", neighbours.first().digest.id)
+        assertTrue(neighbours.first().approved)
+        assertTrue(neighbours.any { it.digest.id == "b" && !it.approved })
+        assertTrue(neighbours.none { it.digest.id == "ghost" })
+    }
+
+    @Test
+    fun linkDecisionsSurviveExportAndImport() {
+        val first = DigestEngine()
+        first.importBackup(linkBackup())
+        first.links.reject("a", "b")
+        val saved = first.links.toJson()
+
+        val second = DigestEngine()
+        second.importBackup(linkBackup())
+        second.links.load(saved)
+        assertTrue(second.related(digestA(second)).isEmpty())
+    }
+
+    @Test
+    fun relatedForADigestNoLongerPresentIsEmptyEvenWithApprovedLinks() {
+        val engine = DigestEngine()
+        engine.importBackup(linkBackup())
+        engine.links.approve("gone", "b")
+
+        val stranger = digestA(engine).copy(id = "gone")
+        assertTrue(engine.related(stranger).isEmpty())
+    }
+
     @Test
     fun importingAnEmptyBackupLeavesTheEngineEmpty() {
         val engine = DigestEngine()

@@ -11,6 +11,7 @@ data class Neighbour(
     val digest: Digest,
     val similarity: Double,
     val sharedTerms: List<String>,
+    val approved: Boolean = false,
 )
 
 /**
@@ -67,6 +68,16 @@ class DigestSimilarity(
             .sortedByDescending { it.similarity }
             .take(limit)
             .toList()
+    }
+
+    /** The neighbour relation from [from] to [to], or null when either digest is unknown. */
+    fun neighbourOf(
+        from: Digest,
+        to: Digest,
+    ): Neighbour? {
+        val a = positionOf(from)
+        val b = positionOf(to)
+        return if (a < 0 || b < 0) null else Neighbour(to, cosine(a, b), sharedTerms(a, b))
     }
 
     /** The cosine similarity between two digests (0 when either is unknown or has no tokens). */

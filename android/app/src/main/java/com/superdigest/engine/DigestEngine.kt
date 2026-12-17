@@ -17,6 +17,9 @@ class DigestEngine {
     private var index: DigestIndex = DigestIndex(emptyList())
     private var similarity: DigestSimilarity = DigestSimilarity(emptyList())
 
+    /** The user's confirmed and dismissed links; approve/reject and persist through this. */
+    val links = LinkDecisions()
+
     /** A point-in-time summary of what the engine holds, for the UI's status line. */
     data class Status(
         val version: Int,
@@ -46,11 +49,31 @@ class DigestEngine {
         limit: Int = DigestIndex.DEFAULT_LIMIT,
     ): List<SearchResult> = index.search(query, limit)
 
-    /** The digests most similar to [digest], best first (its nearest neighbours). */
+    /**
+     * The digests most similar to [digest], best first, with the user's link
+     * decisions applied: rejected links are dropped, confirmed links are marked
+     * and pinned to the top (even when they share no words, since the user said
+     * they belong together).
+     */
     fun related(
         digest: Digest,
         limit: Int = DigestSimilarity.DEFAULT_LIMIT,
-    ): List<Neighbour> = similarity.related(digest, limit)
+    ): List<Neighbour> {
+        val rejected = links.rejectedPartnersOf(digest.id)
+        val approvedPartners = links.approvedPartnersOf(digest.id)
+        val ranked =
+            similarity
+                .related(digest, limit)
+                .filter { it.digest.id !in rejected }
+                .map { if (it.digest.id in approvedPartners) it.copy(approved = true) else it }
+        val present = ranked.mapTo(HashSet()) { it.digest.id }
+        val pinned =
+            approvedPartners
+                .filter { it !in present }
+                .mapNotNull { id -> digests.firstOrNull { it.id == id } }
+                .mapNotNull { partner -> similarity.neighbourOf(digest, partner)?.copy(approved = true) }
+        return pinned + ranked
+    }
 
     /** Groups of near-duplicate digests, so repeats are shown together, not as separate links. */
     fun duplicates(threshold: Double = NearDuplicateFinder.DEFAULT_THRESHOLD): List<DuplicateGroup> =

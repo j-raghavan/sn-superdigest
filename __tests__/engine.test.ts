@@ -12,9 +12,14 @@ jest.mock('react-native', () => ({
       all: () => mockAll(),
       search: (query: string, limit: number) => mockSearch(query, limit),
       related: (id: string, limit: number) => mockRelated(id, limit),
+      approveLink: (a: string, b: string) => mockApproveLink(a, b),
+      rejectLink: (a: string, b: string) => mockRejectLink(a, b),
     },
   },
 }));
+
+const mockApproveLink = jest.fn();
+const mockRejectLink = jest.fn();
 
 import {
   DEFAULT_RELATED_LIMIT,
@@ -36,9 +41,15 @@ function makeDigest(id: string): Digest {
 }
 
 beforeEach(() => {
-  [mockGetStatus, mockImportBackup, mockAll, mockSearch, mockRelated].forEach(m =>
-    m.mockReset(),
-  );
+  [
+    mockGetStatus,
+    mockImportBackup,
+    mockAll,
+    mockSearch,
+    mockRelated,
+    mockApproveLink,
+    mockRejectLink,
+  ].forEach(m => m.mockReset());
 });
 
 test('getStatus forwards to the native module', async () => {
@@ -78,4 +89,16 @@ test('related passes an explicit limit', async () => {
   mockRelated.mockResolvedValue([]);
   await engine.related(makeDigest('kb-1'), 3);
   expect(mockRelated).toHaveBeenCalledWith('kb-1', 3);
+});
+
+test('approveLink forwards both ids to the native module', async () => {
+  mockApproveLink.mockResolvedValue(undefined);
+  await engine.approveLink('a', 'b');
+  expect(mockApproveLink).toHaveBeenCalledWith('a', 'b');
+});
+
+test('rejectLink forwards both ids to the native module', async () => {
+  mockRejectLink.mockResolvedValue(undefined);
+  await engine.rejectLink('a', 'b');
+  expect(mockRejectLink).toHaveBeenCalledWith('a', 'b');
 });

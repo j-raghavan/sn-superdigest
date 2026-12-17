@@ -36,6 +36,7 @@ export type Neighbour = {
   digest: Digest;
   similarity: number;
   sharedTerms: string[];
+  approved: boolean;
 };
 
 export type EngineStatus = {version: number; digestCount: number};
@@ -49,6 +50,8 @@ type SuperDigestEngineNative = {
   all(): Promise<Digest[]>;
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
+  approveLink(a: string, b: string): Promise<void>;
+  rejectLink(a: string, b: string): Promise<void>;
 };
 
 const native = NativeModules.SuperDigestEngine as SuperDigestEngineNative;
@@ -66,4 +69,9 @@ export const engine = {
     digest: Digest,
     limit = DEFAULT_RELATED_LIMIT,
   ): Promise<Neighbour[]> => native.related(digest.id, limit),
+  // Confirm a suggested link, so it is kept and pinned in future suggestions.
+  approveLink: (a: string, b: string): Promise<void> =>
+    native.approveLink(a, b),
+  // Dismiss a suggested link, so it is never suggested again.
+  rejectLink: (a: string, b: string): Promise<void> => native.rejectLink(a, b),
 };

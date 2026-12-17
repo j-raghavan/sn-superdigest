@@ -144,6 +144,7 @@ test('tapping a digest opens its related panel, and back returns to the list', a
       digest: makeDigest({id: '2', text: 'deep focus', type: 'NOTE'}),
       similarity: 0.7,
       sharedTerms: ['deep'],
+      approved: false,
     },
   ]);
 

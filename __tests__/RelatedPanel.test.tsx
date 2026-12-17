@@ -1,7 +1,13 @@
 const mockRelated = jest.fn();
+const mockApprove = jest.fn();
+const mockReject = jest.fn();
 
 jest.mock('../src/native/engine', () => ({
-  engine: {related: (digest: unknown) => mockRelated(digest)},
+  engine: {
+    related: (digest: unknown) => mockRelated(digest),
+    approveLink: (a: string, b: string) => mockApprove(a, b),
+    rejectLink: (a: string, b: string) => mockReject(a, b),
+  },
 }));
 
 import React from 'react';
@@ -10,7 +16,11 @@ import RelatedPanel from '../src/ui/RelatedPanel';
 import {makeDigest, textOf} from './helpers/render';
 import type {Neighbour} from '../src/native/engine';
 
-beforeEach(() => mockRelated.mockReset());
+beforeEach(() => {
+  mockRelated.mockReset();
+  mockApprove.mockReset().mockResolvedValue(undefined);
+  mockReject.mockReset().mockResolvedValue(undefined);
+});
 
 const base = makeDigest({id: 'base', text: 'deep work', documentName: 'Book', type: 'DOCUMENT'});
 
@@ -51,6 +61,7 @@ test('lists neighbours with their reason and a jump back to the source', async (
     }),
     similarity: 0.8,
     sharedTerms: ['deep'],
+    approved: false,
   };
   mockRelated.mockResolvedValue([neighbour]);
 
@@ -71,6 +82,7 @@ test('a neighbour with no shared reason still lists with a jump back', async () 
     }),
     similarity: 0.2,
     sharedTerms: [],
+    approved: false,
   };
   mockRelated.mockResolvedValue([neighbour]);
 
@@ -94,6 +106,7 @@ test('ignores a result that arrives after the panel is closed', async () => {
         digest: makeDigest({id: 'late', text: 'late'}),
         similarity: 0.5,
         sharedTerms: [],
+        approved: false,
       },
     ]);
   });
@@ -119,6 +132,7 @@ test('jumping to a neighbour calls onJump with that digest', async () => {
     digest: makeDigest({id: 'n1', text: 'deep focus'}),
     similarity: 0.8,
     sharedTerms: ['deep'],
+    approved: false,
   };
   mockRelated.mockResolvedValue([neighbour]);
   const onJump = jest.fn();
@@ -127,4 +141,56 @@ test('jumping to a neighbour calls onJump with that digest', async () => {
     renderer.root.findByProps({testID: 'superdigest-jump-n1'}).props.onPress();
   });
   expect(onJump).toHaveBeenCalledWith(neighbour.digest);
+});
+
+test('confirming a link approves it and refreshes', async () => {
+  const unconfirmed: Neighbour = {
+    digest: makeDigest({id: 'n1', text: 'deep focus'}),
+    similarity: 0.8,
+    sharedTerms: ['deep'],
+    approved: false,
+  };
+  mockRelated.mockResolvedValueOnce([unconfirmed]);
+  mockRelated.mockResolvedValueOnce([{...unconfirmed, approved: true}]);
+
+  const renderer = await render();
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-approve-n1'}).props.onPress();
+  });
+
+  expect(mockApprove).toHaveBeenCalledWith('base', 'n1');
+  expect(textOf(renderer.toJSON())).toContain('Confirmed');
+});
+
+test('dismissing a link rejects it and refreshes', async () => {
+  const neighbour: Neighbour = {
+    digest: makeDigest({id: 'n1', text: 'deep focus'}),
+    similarity: 0.8,
+    sharedTerms: ['deep'],
+    approved: false,
+  };
+  mockRelated.mockResolvedValueOnce([neighbour]);
+  mockRelated.mockResolvedValueOnce([]);
+
+  const renderer = await render();
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-reject-n1'}).props.onPress();
+  });
+
+  expect(mockReject).toHaveBeenCalledWith('base', 'n1');
+  expect(textOf(renderer.toJSON())).toContain('No related digests');
+});
+
+test('a confirmed neighbour shows the confirmed marker, not a confirm button', async () => {
+  mockRelated.mockResolvedValue([
+    {
+      digest: makeDigest({id: 'n1', text: 'deep focus'}),
+      similarity: 0.8,
+      sharedTerms: ['deep'],
+      approved: true,
+    },
+  ]);
+  const renderer = await render();
+  expect(textOf(renderer.toJSON())).toContain('Confirmed');
+  expect(renderer.root.findAllByProps({testID: 'superdigest-approve-n1'})).toHaveLength(0);
 });

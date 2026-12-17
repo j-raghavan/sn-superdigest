@@ -3,7 +3,7 @@ import type {Neighbour} from '../src/native/engine';
 import {makeDigest} from './helpers/render';
 
 function neighbour(fields: Parameters<typeof makeDigest>[0], sharedTerms: string[]): Neighbour {
-  return {digest: makeDigest(fields), similarity: 0.5, sharedTerms};
+  return {digest: makeDigest(fields), similarity: 0.5, sharedTerms, approved: false};
 }
 
 test('reports the shared terms', () => {

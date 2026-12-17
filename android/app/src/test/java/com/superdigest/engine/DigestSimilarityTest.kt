@@ -66,6 +66,14 @@ class DigestSimilarityTest {
     }
 
     @Test
+    fun neighbourOfGivesTheRelationForAKnownPairAndNullForAnUnknownOne() {
+        val neighbour = similarity.neighbourOf(corpus[0], corpus[2])
+        assertEquals("3", neighbour!!.digest.id)
+        assertEquals(listOf("alpha"), neighbour.sharedTerms)
+        assertEquals(null, similarity.neighbourOf(corpus[0], digest("99", "alpha")))
+    }
+
+    @Test
     fun weightedTermsAreEmptyForADigestNotInTheCorpus() {
         assertTrue(similarity.weightedTerms(digest("99", "alpha beta gamma")).isEmpty())
     }
