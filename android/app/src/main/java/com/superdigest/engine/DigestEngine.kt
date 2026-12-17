@@ -14,6 +14,7 @@ package com.superdigest.engine
 class DigestEngine {
     private val importer = BackupImporter()
     private var digests: List<Digest> = emptyList()
+    private var index: DigestIndex = DigestIndex(emptyList())
 
     /** A point-in-time summary of what the engine holds, for the UI's status line. */
     data class Status(
@@ -30,11 +31,18 @@ class DigestEngine {
      */
     fun importBackup(backup: ByteArray): Int {
         digests = importer.import(backup)
+        index = DigestIndex(digests)
         return digests.size
     }
 
     /** The digests currently held, in import order. */
     fun all(): List<Digest> = digests
+
+    /** Full-text search over the imported digests, best matches first. */
+    fun search(
+        query: String,
+        limit: Int = DigestIndex.DEFAULT_LIMIT,
+    ): List<SearchResult> = index.search(query, limit)
 
     companion object {
         /** Bumped when the on-device index layout changes. */

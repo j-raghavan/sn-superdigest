@@ -1,6 +1,6 @@
 # 0003: Kotlin engine for speed
 
-Status: accepted
+Status: accepted (the index is amended by [0004](0004-pure-kotlin-index.md): a pure-Kotlin in-memory index, not SQLite/FTS5)
 
 ## Context
 
@@ -12,7 +12,7 @@ the UI.
 
 ## Decision
 
-The engine is native Kotlin. All heavy logic (import and parse, the SQLite / FTS
+The engine is native Kotlin. All heavy logic (import and parse, the digest
 index, similarity, clustering, graph layout) lives in `com.superdigest.engine`
 as plain Kotlin, free of Android and React Native types so it stays fast and
 unit-testable, and is held to a 97% line and branch coverage gate (Kover) with

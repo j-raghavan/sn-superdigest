@@ -37,6 +37,25 @@ class DigestEngineTest {
     }
 
     @Test
+    fun searchesTheDigestsItImported() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"the quick brown fox","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"lazy dog sleeps","sourcePath":"Note/b.note","creationTime":2}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val results = engine.search("fox")
+        assertEquals(1, results.size)
+        assertEquals("the quick brown fox", results[0].digest.text)
+    }
+
+    @Test
     fun importingAnEmptyBackupLeavesTheEngineEmpty() {
         val engine = DigestEngine()
         engine.importBackup(snbak("knowledge.json" to "[]".toByteArray(Charsets.UTF_8)))
