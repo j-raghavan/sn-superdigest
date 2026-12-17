@@ -1,0 +1,182 @@
+package com.superdigest.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class BackupImporterTest {
+    private val importer = BackupImporter()
+
+    private fun snbak(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for ((name, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                if (bytes.isNotEmpty()) zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun json(text: String): ByteArray = text.toByteArray(Charsets.UTF_8)
+
+    @Test
+    fun importsAWellFormedBackup() {
+        val backup =
+            snbak(
+                "DIGEST/knowledge.json" to
+                    json(
+                        """
+                        [
+                          {
+                            "id": 1,
+                            "content": "A passage worth keeping.",
+                            "commentStr": "why it matters",
+                            "knowledgeBaseUniqueAttribute": "kb-1",
+                            "sourceType": 1,
+                            "sourcePath": "Document/EXPORT/Book.pdf",
+                            "sourcePage": "17",
+                            "creationTime": 1700000000000,
+                            "lastModifiedTime": 1700000500000,
+                            "commentHandwriteName": "abc.mark"
+                          },
+                          {
+                            "content": "A manual note.",
+                            "commentStr": "",
+                            "knowledgeBaseUniqueAttribute": "kb-2",
+                            "sourceType": 4,
+                            "sourcePath": "manual-entry",
+                            "sourcePage": null,
+                            "creationTime": 1700000600000,
+                            "lastModifiedTime": 1700000600000,
+                            "commentHandwriteName": null
+                          }
+                        ]
+                        """.trimIndent(),
+                    ),
+            )
+
+        val digests = importer.import(backup)
+
+        assertEquals(2, digests.size)
+
+        val first = digests[0]
+        assertEquals("kb-1", first.id)
+        assertEquals("A passage worth keeping.", first.text)
+        assertEquals("why it matters", first.comment)
+        assertEquals(SourceType.DOCUMENT, first.provenance.type)
+        assertEquals("Document/EXPORT/Book.pdf", first.provenance.path)
+        assertEquals("17", first.provenance.page)
+        assertEquals("Book", first.provenance.documentName)
+        assertEquals(1700000000000L, first.createdAt)
+        assertEquals(1700000500000L, first.modifiedAt)
+        assertTrue(first.hasHandwriting)
+
+        val second = digests[1]
+        assertEquals("kb-2", second.id)
+        assertEquals(SourceType.MANUAL, second.provenance.type)
+        assertNull(second.provenance.page)
+        assertEquals("manual-entry", second.provenance.documentName)
+        assertFalse(second.hasHandwriting)
+    }
+
+    @Test
+    fun matchesKnowledgeJsonCaseInsensitivelyBySuffix() {
+        val backup = snbak("Some/Nested/Path/KNOWLEDGE.JSON" to json("""[{"content":"x"}]"""))
+        val digests = importer.import(backup)
+        assertEquals(1, digests.size)
+        assertEquals("x", digests[0].text)
+    }
+
+    @Test
+    fun usesCreationTimeAsIdWhenUniqueAttributeIsBlank() {
+        val backup =
+            snbak(
+                "knowledge.json" to
+                    json(
+                        """[{"content":"x","knowledgeBaseUniqueAttribute":"","creationTime":42}]""",
+                    ),
+            )
+        assertEquals("42", importer.import(backup)[0].id)
+    }
+
+    @Test
+    fun ignoresUnknownKeysAndFillsMissingFields() {
+        val backup =
+            snbak(
+                "knowledge.json" to
+                    json(
+                        """
+                        [{
+                          "content": "only content",
+                          "metadata": "{opaque}",
+                          "handwriteMD5": "deadbeef",
+                          "dataMD5": "cafe",
+                          "serviceId": 9,
+                          "state": 0,
+                          "pendingSync": true,
+                          "syncLock": false,
+                          "syncState": 2
+                        }]
+                        """.trimIndent(),
+                    ),
+            )
+
+        val digest = importer.import(backup)[0]
+        assertEquals("only content", digest.text)
+        assertEquals("", digest.comment)
+        assertEquals(SourceType.UNKNOWN, digest.provenance.type)
+        assertEquals("Untitled Digest", digest.provenance.documentName)
+        assertEquals("0", digest.id)
+        assertFalse(digest.hasHandwriting)
+    }
+
+    @Test
+    fun skipsDirectoryEntriesAndNonKnowledgeFiles() {
+        val backup =
+            snbak(
+                "DIGEST/" to ByteArray(0),
+                "DIGEST/handwrite/abc.mark" to json("not json"),
+                "DIGEST/knowledge.json" to json("""[{"content":"real"}]"""),
+            )
+        val digests = importer.import(backup)
+        assertEquals(1, digests.size)
+        assertEquals("real", digests[0].text)
+    }
+
+    @Test
+    fun throwsWithEntryNamesWhenKnowledgeJsonIsMissing() {
+        val backup =
+            snbak(
+                "DIGEST/" to ByteArray(0),
+                "DIGEST/handwrite/abc.mark" to json("marked"),
+            )
+        val error =
+            try {
+                importer.import(backup)
+                null
+            } catch (e: BackupFormatException) {
+                e
+            }
+        assertTrue(error != null)
+        assertTrue(error!!.message!!.contains("DIGEST/handwrite/abc.mark"))
+    }
+
+    @Test
+    fun returnsEmptyForAnEmptyArray() {
+        val backup = snbak("knowledge.json" to json("[]"))
+        assertTrue(importer.import(backup).isEmpty())
+    }
+
+    @Test
+    fun mapsAnUnrecognizedSourceTypeToUnknown() {
+        val backup = snbak("knowledge.json" to json("""[{"content":"x","sourceType":7}]"""))
+        assertEquals(SourceType.UNKNOWN, importer.import(backup)[0].provenance.type)
+    }
+}

@@ -16,6 +16,8 @@ buildscript {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+        // Typed JSON for the engine's backup parser (kotlinx.serialization).
+        classpath("org.jetbrains.kotlin:kotlin-serialization:${kotlinVersion}")
         // Kotlin quality gates: coverage (Kover), formatting (ktlint), static
         // analysis (detekt). Applied in app/build.gradle.
         classpath("org.jetbrains.kotlinx:kover-gradle-plugin:0.9.9")

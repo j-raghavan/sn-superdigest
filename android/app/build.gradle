@@ -1,5 +1,6 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "org.jetbrains.kotlin.plugin.serialization"
 apply plugin: "com.facebook.react"
 // Kotlin quality gates: coverage (Kover), formatting (ktlint), static analysis (detekt).
 apply plugin: "org.jetbrains.kotlinx.kover"
@@ -230,6 +231,9 @@ dependencies {
         implementation jscFlavor
     }
 
+    // Typed JSON for parsing the Digest backup's knowledge.json in the engine.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+
     // The engine's unit tests are plain JUnit: framework-free Kotlin, no Android
     // runtime or instrumentation needed.
     testImplementation("junit:junit:4.13.2")
@@ -256,6 +260,12 @@ kover {
                     // RN autolinking-generated (app:generateAutolinkingPackageList): not our
                     // code, not unit-testable (just instantiates a static package list).
                     "com.facebook.react.PackageList",
+                    // Serialization transport type and its compiler-generated serializer
+                    // (kotlinx.serialization): no hand-written logic. The mapping to
+                    // Digest (toDigest, in the file facade) stays in the gate.
+                    "com.superdigest.engine.KnowledgeEntry*",
+                    // Internal one-pass scan holder: generated data-class members only.
+                    "com.superdigest.engine.BackupScan",
                 )
             }
         }
