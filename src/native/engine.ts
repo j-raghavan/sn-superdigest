@@ -39,6 +39,22 @@ export type Neighbour = {
   approved: boolean;
 };
 
+// A theme: related digests, keyword labels, and a short representative summary.
+export type Cluster = {
+  label: string;
+  keywords: string[];
+  summary: string;
+  members: Digest[];
+};
+
+// A theme placed on the knowledge map: position and radius are 0..1.
+export type MapNode = {
+  cluster: Cluster;
+  x: number;
+  y: number;
+  radius: number;
+};
+
 export type EngineStatus = {version: number; digestCount: number};
 
 export const DEFAULT_SEARCH_LIMIT = 50;
@@ -50,6 +66,7 @@ type SuperDigestEngineNative = {
   all(): Promise<Digest[]>;
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
+  map(): Promise<MapNode[]>;
   approveLink(a: string, b: string): Promise<void>;
   rejectLink(a: string, b: string): Promise<void>;
 };
@@ -69,6 +86,8 @@ export const engine = {
     digest: Digest,
     limit = DEFAULT_RELATED_LIMIT,
   ): Promise<Neighbour[]> => native.related(digest.id, limit),
+  // The theme clusters placed on the knowledge map (static layout).
+  map: (): Promise<MapNode[]> => native.map(),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.
   approveLink: (a: string, b: string): Promise<void> =>
     native.approveLink(a, b),

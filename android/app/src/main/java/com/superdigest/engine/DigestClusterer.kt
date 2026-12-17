@@ -1,9 +1,13 @@
 package com.superdigest.engine
 
-/** A theme: a cluster of related digests, and the keywords that label it. */
+/**
+ * A theme: a cluster of related digests, the keywords that label it, and a short
+ * summary (the text of its most representative digest) to orient the reader.
+ */
 data class Cluster(
     val label: String,
     val keywords: List<String>,
+    val summary: String,
     val members: List<Digest>,
 )
 
@@ -94,12 +98,34 @@ class DigestClusterer(
                 .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
                 .take(MAX_KEYWORDS)
                 .map { it.key }
-        return Cluster(label = keywords.joinToString(" "), keywords = keywords, members = members)
+        return Cluster(
+            label = keywords.joinToString(" "),
+            keywords = keywords,
+            summary = summarize(members),
+            members = members,
+        )
+    }
+
+    // The text of the cluster's most representative digest (the one most similar
+    // to the rest), trimmed, as a human summary richer than the keyword label.
+    private fun summarize(members: List<Digest>): String {
+        var best = members.first()
+        var bestScore = -1.0
+        for (candidate in members) {
+            val score = members.sumOf { similarity.similarity(candidate, it) }
+            if (score > bestScore) {
+                bestScore = score
+                best = candidate
+            }
+        }
+        val text = best.text.trim()
+        return if (text.length <= SUMMARY_CHARS) text else text.take(SUMMARY_CHARS).trimEnd() + "..."
     }
 
     companion object {
         const val DEFAULT_EDGE_THRESHOLD = 0.1
         private const val MAX_ITERATIONS = 10
         private const val MAX_KEYWORDS = 3
+        private const val SUMMARY_CHARS = 140
     }
 }

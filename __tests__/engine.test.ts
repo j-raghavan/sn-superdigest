@@ -12,12 +12,14 @@ jest.mock('react-native', () => ({
       all: () => mockAll(),
       search: (query: string, limit: number) => mockSearch(query, limit),
       related: (id: string, limit: number) => mockRelated(id, limit),
+      map: () => mockMap(),
       approveLink: (a: string, b: string) => mockApproveLink(a, b),
       rejectLink: (a: string, b: string) => mockRejectLink(a, b),
     },
   },
 }));
 
+const mockMap = jest.fn();
 const mockApproveLink = jest.fn();
 const mockRejectLink = jest.fn();
 
@@ -47,6 +49,7 @@ beforeEach(() => {
     mockAll,
     mockSearch,
     mockRelated,
+    mockMap,
     mockApproveLink,
     mockRejectLink,
   ].forEach(m => m.mockReset());
@@ -89,6 +92,11 @@ test('related passes an explicit limit', async () => {
   mockRelated.mockResolvedValue([]);
   await engine.related(makeDigest('kb-1'), 3);
   expect(mockRelated).toHaveBeenCalledWith('kb-1', 3);
+});
+
+test('map forwards to the native module', async () => {
+  mockMap.mockResolvedValue([]);
+  await expect(engine.map()).resolves.toEqual([]);
 });
 
 test('approveLink forwards both ids to the native module', async () => {

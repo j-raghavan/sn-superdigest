@@ -8,21 +8,27 @@ import {
   View,
 } from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
-import {Digest, SearchResult, engine} from '../native/engine';
+import {Cluster, Digest, SearchResult, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
 import {sourceLabel} from '../domain/relations';
+import {TAG, debugLog} from '../diagnostics/log';
 import RelatedPanel from './RelatedPanel';
+import KnowledgeMap from './KnowledgeMap';
+import DigestDetail from './DigestDetail';
 
-// The first screen: browse every imported digest grouped by source category, or
-// search across them, each row keeping its provenance (document and page).
-// Import pulls the newest Digest backup from the device's EXPORT folder. The
-// knowledge map builds out from here (see docs/adr).
+// The home screen ties the plugin together: browse digests by category or search
+// them, open the knowledge map of themes, drill into a theme, open a digest in
+// full, and walk its related digests. Import pulls the newest Digest backup from
+// the device's EXPORT folder.
 export default function HomeScreen(): React.JSX.Element {
   const [digests, setDigests] = useState<Digest[]>([]);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
-  const [selected, setSelected] = useState<Digest | null>(null);
+  const [onMap, setOnMap] = useState(false);
+  const [cluster, setCluster] = useState<Cluster | null>(null);
+  const [detail, setDetail] = useState<Digest | null>(null);
+  const [related, setRelated] = useState<Digest | null>(null);
 
   const load = useCallback(async () => {
     setDigests(await engine.all());
@@ -51,12 +57,36 @@ export default function HomeScreen(): React.JSX.Element {
     setResults(await engine.search(text));
   }, []);
 
-  if (selected) {
+  const onOpenSource = useCallback((digest: Digest) => {
+    // Opening the source document is wired on the device (#2); note the intent.
+    debugLog(TAG, 'open-source', digest.id);
+  }, []);
+
+  if (related) {
     return (
       <RelatedPanel
-        digest={selected}
-        onClose={() => setSelected(null)}
-        onJump={setSelected}
+        digest={related}
+        onClose={() => setRelated(null)}
+        onJump={setRelated}
+      />
+    );
+  }
+  if (detail) {
+    return (
+      <DigestDetail
+        digest={detail}
+        onClose={() => setDetail(null)}
+        onRelated={setRelated}
+        onOpenSource={onOpenSource}
+      />
+    );
+  }
+  if (cluster) {
+    return (
+      <ClusterView
+        cluster={cluster}
+        onBack={() => setCluster(null)}
+        onSelect={setDetail}
       />
     );
   }
@@ -66,6 +96,11 @@ export default function HomeScreen(): React.JSX.Element {
       <View style={styles.header}>
         <Text style={styles.title}>SuperDigest</Text>
         <View style={styles.actions}>
+          <Pressable
+            testID="superdigest-map-toggle"
+            onPress={() => setOnMap(value => !value)}>
+            <Text style={styles.action}>{onMap ? 'List' : 'Map'}</Text>
+          </Pressable>
           <Pressable
             testID="superdigest-import"
             onPress={onImport}
@@ -78,20 +113,25 @@ export default function HomeScreen(): React.JSX.Element {
         </View>
       </View>
 
-      <TextInput
-        testID="superdigest-search"
-        style={styles.search}
-        placeholder="Search digests"
-        value={query}
-        onChangeText={onSearch}
-      />
-
-      <Body
-        digests={digests}
-        query={query}
-        results={results}
-        onSelect={setSelected}
-      />
+      {onMap ? (
+        <KnowledgeMap onOpenCluster={setCluster} />
+      ) : (
+        <>
+          <TextInput
+            testID="superdigest-search"
+            style={styles.search}
+            placeholder="Search digests"
+            value={query}
+            onChangeText={onSearch}
+          />
+          <Body
+            digests={digests}
+            query={query}
+            results={results}
+            onSelect={setDetail}
+          />
+        </>
+      )}
     </View>
   );
 }
@@ -155,6 +195,35 @@ function Body({
   );
 }
 
+function ClusterView({
+  cluster,
+  onBack,
+  onSelect,
+}: {
+  cluster: Cluster;
+  onBack: () => void;
+  onSelect: (digest: Digest) => void;
+}): React.JSX.Element {
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.title} numberOfLines={1}>
+          {cluster.label || 'Theme'}
+        </Text>
+        <Pressable testID="superdigest-cluster-back" onPress={onBack}>
+          <Text style={styles.action}>Back</Text>
+        </Pressable>
+      </View>
+      <ScrollView testID="superdigest-cluster-list" style={styles.list}>
+        <Text style={styles.clusterSummary}>{cluster.summary}</Text>
+        {cluster.members.map(digest => (
+          <DigestRow key={digest.id} digest={digest} onSelect={onSelect} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
 function DigestRow({
   digest,
   onSelect,
@@ -193,7 +262,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#000000',
   },
-  title: {fontSize: 22, fontWeight: '700', color: '#000000'},
+  title: {flex: 1, fontSize: 22, fontWeight: '700', color: '#000000'},
   actions: {flexDirection: 'row'},
   action: {fontSize: 16, color: '#000000', marginLeft: 24},
   search: {
@@ -219,10 +288,18 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginBottom: 8,
   },
+  clusterSummary: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 8,
+    fontSize: 15,
+    color: '#333333',
+  },
   row: {
     borderBottomWidth: 1,
     borderBottomColor: '#dddddd',
     paddingVertical: 12,
+    paddingHorizontal: 24,
   },
   rowText: {fontSize: 16, color: '#000000'},
   rowSource: {marginTop: 4, fontSize: 12, color: '#555555'},

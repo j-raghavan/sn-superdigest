@@ -83,6 +83,9 @@ class DigestEngine {
     fun clusters(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> =
         DigestClusterer(digests, similarity, edgeThreshold).cluster()
 
+    /** The theme clusters placed on the knowledge map as a static layout (biggest themes centred). */
+    fun map(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<MapNode> = MapLayout.layout(clusters(edgeThreshold))
+
     /** The imported digests as JSON (the normalized model), for the user to keep. */
     fun exportJson(): String = DigestExporter.toJson(digests)
 

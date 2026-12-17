@@ -40,6 +40,17 @@ class DigestClustererTest {
         assertTrue(workCluster.keywords.contains("deep"))
         assertEquals(workCluster.keywords.joinToString(" "), workCluster.label)
         assertTrue(gardenCluster.keywords.contains("gardening"))
+        // The summary is the text of a representative member of the cluster.
+        assertTrue(workCluster.members.any { it.text == workCluster.summary })
+    }
+
+    @Test
+    fun aLongSummaryIsTruncated() {
+        val long = "alpha ".repeat(60).trim()
+        val clusters = clusterer(listOf(digest("1", long), digest("2", long))).cluster()
+        val summary = clusters.first().summary
+        assertTrue(summary.endsWith("..."))
+        assertTrue(summary.length < long.length)
     }
 
     @Test

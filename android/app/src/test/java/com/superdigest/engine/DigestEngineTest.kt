@@ -113,6 +113,26 @@ class DigestEngineTest {
         assertEquals(2, clusters.size)
     }
 
+    @Test
+    fun laysTheThemesOutOnTheMap() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"deep work focus concentration","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"deep work focus attention","sourcePath":"Note/b.note","creationTime":2},
+                      {"content":"gardening tomatoes soil spring","sourcePath":"Note/c.note","creationTime":3}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val nodes = engine.map()
+        assertEquals(2, nodes.size)
+        assertTrue(nodes.all { it.x in 0.0..1.0 && it.y in 0.0..1.0 })
+    }
+
     private fun linkBackup(): ByteArray =
         snbak(
             "knowledge.json" to

@@ -2,6 +2,7 @@ const mockAll = jest.fn();
 const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
 const mockRelated = jest.fn();
+const mockMap = jest.fn();
 
 jest.mock('sn-plugin-lib', () => ({
   PluginManager: {closePluginView: jest.fn()},
@@ -13,6 +14,7 @@ jest.mock('../src/native/engine', () => ({
     importBackup: () => mockImportBackup(),
     search: (query: string) => mockSearch(query),
     related: (digest: unknown) => mockRelated(digest),
+    map: () => mockMap(),
   },
 }));
 
@@ -26,6 +28,7 @@ beforeEach(() => {
   mockImportBackup.mockReset();
   mockSearch.mockReset();
   mockRelated.mockReset();
+  mockMap.mockReset();
 });
 
 async function render(): Promise<ReactTestRenderer.ReactTestRenderer> {
@@ -135,7 +138,7 @@ test('a search with no matches shows No matches', async () => {
   expect(textOf(renderer.toJSON())).toContain('No matches');
 });
 
-test('tapping a digest opens its related panel, and back returns to the list', async () => {
+test('tapping a digest opens its detail, then its related panel, then back', async () => {
   mockAll.mockResolvedValue([
     makeDigest({id: '1', text: 'deep work', type: 'NOTE'}),
   ]);
@@ -152,20 +155,78 @@ test('tapping a digest opens its related panel, and back returns to the list', a
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-row-1'}).props.onPress();
   });
+  expect(textOf(renderer.toJSON())).toContain('See related digests');
 
-  const inPanel = textOf(renderer.toJSON());
-  expect(inPanel).toContain('Related to:');
-  expect(inPanel).toContain('deep focus');
+  // Opening the source is a no-op placeholder until the device bridge (#2).
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-open-source'}).props.onPress();
+  });
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-see-related'})
+      .props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('Related to:');
 
   await act(async () => {
     renderer.root
       .findByProps({testID: 'superdigest-related-back'})
       .props.onPress();
   });
+  // Back from related returns to the digest detail it was opened from.
+  expect(textOf(renderer.toJSON())).toContain('See related digests');
+});
 
-  const backInList = textOf(renderer.toJSON());
-  expect(backInList).toContain('deep work');
-  expect(backInList).not.toContain('Related to:');
+test('the map opens a theme, which opens a digest detail', async () => {
+  mockAll.mockResolvedValue([]);
+  mockMap.mockResolvedValue([
+    {
+      cluster: {
+        label: 'deep work',
+        keywords: ['deep'],
+        summary: 'deep work is valuable',
+        members: [makeDigest({id: '1', text: 'deep work is valuable'})],
+      },
+      x: 0.5,
+      y: 0.5,
+      radius: 0.1,
+    },
+  ]);
+
+  const renderer = await render();
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-map-toggle'}).props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('deep work');
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-cluster-0'})
+      .props.onPress();
+  });
+  // Cluster view shows the theme summary and its members.
+  expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
+
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-row-1'}).props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('See related digests');
+
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-detail-back'}).props.onPress();
+  });
+  // Back from detail returns to the cluster view.
+  expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-cluster-back'})
+      .props.onPress();
+  });
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-map-toggle'}),
+  ).not.toHaveLength(0);
 });
 
 test('clearing the query returns to the browse list', async () => {
