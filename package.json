@@ -11,7 +11,8 @@
     "start": "react-native start",
     "test": "jest",
     "coverage": "jest --coverage",
-    "build": "./buildPlugin.sh"
+    "build": "./buildPlugin.sh",
+    "render-icons": "node -e \"\""
   },
   "dependencies": {
     "react": "19.0.0",
