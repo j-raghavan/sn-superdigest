@@ -10,6 +10,8 @@ import {
 import {PluginManager} from 'sn-plugin-lib';
 import {Digest, SearchResult, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
+import {sourceLabel} from '../domain/relations';
+import RelatedPanel from './RelatedPanel';
 
 // The first screen: browse every imported digest grouped by source category, or
 // search across them, each row keeping its provenance (document and page).
@@ -20,6 +22,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
+  const [selected, setSelected] = useState<Digest | null>(null);
 
   const load = useCallback(async () => {
     setDigests(await engine.all());
@@ -48,6 +51,16 @@ export default function HomeScreen(): React.JSX.Element {
     setResults(await engine.search(text));
   }, []);
 
+  if (selected) {
+    return (
+      <RelatedPanel
+        digest={selected}
+        onClose={() => setSelected(null)}
+        onJump={setSelected}
+      />
+    );
+  }
+
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -73,7 +86,12 @@ export default function HomeScreen(): React.JSX.Element {
         onChangeText={onSearch}
       />
 
-      <Body digests={digests} query={query} results={results} />
+      <Body
+        digests={digests}
+        query={query}
+        results={results}
+        onSelect={setSelected}
+      />
     </View>
   );
 }
@@ -82,10 +100,12 @@ function Body({
   digests,
   query,
   results,
+  onSelect,
 }: {
   digests: Digest[];
   query: string;
   results: SearchResult[];
+  onSelect: (digest: Digest) => void;
 }): React.JSX.Element {
   if (query.trim() !== '') {
     if (results.length === 0) {
@@ -98,7 +118,11 @@ function Body({
     return (
       <ScrollView testID="superdigest-results" style={styles.list}>
         {results.map(result => (
-          <DigestRow key={result.digest.id} digest={result.digest} />
+          <DigestRow
+            key={result.digest.id}
+            digest={result.digest}
+            onSelect={onSelect}
+          />
         ))}
       </ScrollView>
     );
@@ -123,7 +147,7 @@ function Body({
             {group.label} ({group.digests.length})
           </Text>
           {group.digests.map(digest => (
-            <DigestRow key={digest.id} digest={digest} />
+            <DigestRow key={digest.id} digest={digest} onSelect={onSelect} />
           ))}
         </View>
       ))}
@@ -131,19 +155,26 @@ function Body({
   );
 }
 
-function DigestRow({digest}: {digest: Digest}): React.JSX.Element {
-  const {documentName, page} = digest.provenance;
-  const source = page ? `${documentName} · p.${page}` : documentName;
+function DigestRow({
+  digest,
+  onSelect,
+}: {
+  digest: Digest;
+  onSelect: (digest: Digest) => void;
+}): React.JSX.Element {
   return (
-    <View style={styles.row}>
+    <Pressable
+      testID={`superdigest-row-${digest.id}`}
+      style={styles.row}
+      onPress={() => onSelect(digest)}>
       <Text style={styles.rowText} numberOfLines={3}>
         {digest.text}
       </Text>
       <Text style={styles.rowSource}>
-        {source}
+        {sourceLabel(digest)}
         {digest.hasHandwriting ? '  (handwritten)' : ''}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 

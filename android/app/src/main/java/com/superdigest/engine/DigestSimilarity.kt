@@ -3,10 +3,14 @@ package com.superdigest.engine
 import kotlin.math.ln
 import kotlin.math.sqrt
 
-/** A digest paired with how similar it is to a reference digest (0..1, higher is more alike). */
+/**
+ * A digest paired with how similar it is to a reference digest (0..1, higher is
+ * more alike) and the terms the two share, so the UI can say why they are related.
+ */
 data class Neighbour(
     val digest: Digest,
     val similarity: Double,
+    val sharedTerms: List<String>,
 )
 
 /**
@@ -58,7 +62,7 @@ class DigestSimilarity(
         return digests.indices
             .asSequence()
             .filter { it != target }
-            .map { Neighbour(digests[it], cosine(target, it)) }
+            .map { Neighbour(digests[it], cosine(target, it), sharedTerms(target, it)) }
             .filter { it.similarity > 0.0 }
             .sortedByDescending { it.similarity }
             .take(limit)
@@ -101,7 +105,20 @@ class DigestSimilarity(
         return dot / denominator
     }
 
+    private fun sharedTerms(
+        a: Int,
+        b: Int,
+    ): List<String> {
+        val first = vectors[a]
+        val second = vectors[b]
+        return first.keys
+            .filter { it in second }
+            .sortedWith(compareByDescending<String> { first.getValue(it) + second.getValue(it) }.thenBy { it })
+            .take(MAX_SHARED_TERMS)
+    }
+
     companion object {
         const val DEFAULT_LIMIT = 10
+        private const val MAX_SHARED_TERMS = 3
     }
 }

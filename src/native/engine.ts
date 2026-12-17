@@ -31,15 +31,24 @@ export type Digest = {
 
 export type SearchResult = {digest: Digest; score: number};
 
+// A related digest, with how similar it is and the terms the two share (the "why").
+export type Neighbour = {
+  digest: Digest;
+  similarity: number;
+  sharedTerms: string[];
+};
+
 export type EngineStatus = {version: number; digestCount: number};
 
 export const DEFAULT_SEARCH_LIMIT = 50;
+export const DEFAULT_RELATED_LIMIT = 10;
 
 type SuperDigestEngineNative = {
   getStatus(): Promise<EngineStatus>;
   importBackup(): Promise<number>;
   all(): Promise<Digest[]>;
   search(query: string, limit: number): Promise<SearchResult[]>;
+  related(id: string, limit: number): Promise<Neighbour[]>;
 };
 
 const native = NativeModules.SuperDigestEngine as SuperDigestEngineNative;
@@ -52,4 +61,9 @@ export const engine = {
   all: (): Promise<Digest[]> => native.all(),
   search: (query: string, limit = DEFAULT_SEARCH_LIMIT): Promise<SearchResult[]> =>
     native.search(query, limit),
+  // The digests most related to this one, best first, each with the terms they share.
+  related: (
+    digest: Digest,
+    limit = DEFAULT_RELATED_LIMIT,
+  ): Promise<Neighbour[]> => native.related(digest.id, limit),
 };

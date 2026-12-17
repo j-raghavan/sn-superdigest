@@ -1,6 +1,7 @@
 const mockAll = jest.fn();
 const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
+const mockRelated = jest.fn();
 
 jest.mock('sn-plugin-lib', () => ({
   PluginManager: {closePluginView: jest.fn()},
@@ -11,6 +12,7 @@ jest.mock('../src/native/engine', () => ({
     all: () => mockAll(),
     importBackup: () => mockImportBackup(),
     search: (query: string) => mockSearch(query),
+    related: (digest: unknown) => mockRelated(digest),
   },
 }));
 
@@ -23,6 +25,7 @@ beforeEach(() => {
   mockAll.mockReset();
   mockImportBackup.mockReset();
   mockSearch.mockReset();
+  mockRelated.mockReset();
 });
 
 async function render(): Promise<ReactTestRenderer.ReactTestRenderer> {
@@ -130,6 +133,38 @@ test('a search with no matches shows No matches', async () => {
   const renderer = await render();
   await type(renderer, 'zzz');
   expect(textOf(renderer.toJSON())).toContain('No matches');
+});
+
+test('tapping a digest opens its related panel, and back returns to the list', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work', type: 'NOTE'}),
+  ]);
+  mockRelated.mockResolvedValue([
+    {
+      digest: makeDigest({id: '2', text: 'deep focus', type: 'NOTE'}),
+      similarity: 0.7,
+      sharedTerms: ['deep'],
+    },
+  ]);
+
+  const renderer = await render();
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-row-1'}).props.onPress();
+  });
+
+  const inPanel = textOf(renderer.toJSON());
+  expect(inPanel).toContain('Related to:');
+  expect(inPanel).toContain('deep focus');
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-related-back'})
+      .props.onPress();
+  });
+
+  const backInList = textOf(renderer.toJSON());
+  expect(backInList).toContain('deep work');
+  expect(backInList).not.toContain('Related to:');
 });
 
 test('clearing the query returns to the browse list', async () => {

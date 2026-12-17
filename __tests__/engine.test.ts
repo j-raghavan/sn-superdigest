@@ -2,6 +2,7 @@ const mockGetStatus = jest.fn();
 const mockImportBackup = jest.fn();
 const mockAll = jest.fn();
 const mockSearch = jest.fn();
+const mockRelated = jest.fn();
 
 jest.mock('react-native', () => ({
   NativeModules: {
@@ -10,14 +11,32 @@ jest.mock('react-native', () => ({
       importBackup: () => mockImportBackup(),
       all: () => mockAll(),
       search: (query: string, limit: number) => mockSearch(query, limit),
+      related: (id: string, limit: number) => mockRelated(id, limit),
     },
   },
 }));
 
-import {DEFAULT_SEARCH_LIMIT, engine} from '../src/native/engine';
+import {
+  DEFAULT_RELATED_LIMIT,
+  DEFAULT_SEARCH_LIMIT,
+  Digest,
+  engine,
+} from '../src/native/engine';
+
+function makeDigest(id: string): Digest {
+  return {
+    id,
+    text: 'text',
+    comment: '',
+    provenance: {type: 'NOTE', path: 'Note/a.note', page: null, documentName: 'a'},
+    createdAt: 0,
+    modifiedAt: 0,
+    hasHandwriting: false,
+  };
+}
 
 beforeEach(() => {
-  [mockGetStatus, mockImportBackup, mockAll, mockSearch].forEach(m =>
+  [mockGetStatus, mockImportBackup, mockAll, mockSearch, mockRelated].forEach(m =>
     m.mockReset(),
   );
 });
@@ -47,4 +66,16 @@ test('search passes an explicit limit', async () => {
   mockSearch.mockResolvedValue([]);
   await engine.search('fox', 5);
   expect(mockSearch).toHaveBeenCalledWith('fox', 5);
+});
+
+test('related forwards the digest id with the default limit', async () => {
+  mockRelated.mockResolvedValue([]);
+  await engine.related(makeDigest('kb-1'));
+  expect(mockRelated).toHaveBeenCalledWith('kb-1', DEFAULT_RELATED_LIMIT);
+});
+
+test('related passes an explicit limit', async () => {
+  mockRelated.mockResolvedValue([]);
+  await engine.related(makeDigest('kb-1'), 3);
+  expect(mockRelated).toHaveBeenCalledWith('kb-1', 3);
 });

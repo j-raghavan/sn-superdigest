@@ -36,6 +36,9 @@ class DigestSimilarityTest {
 
         assertEquals(listOf("2", "3"), neighbours.map { it.digest.id })
         assertTrue(neighbours[0].similarity > neighbours[1].similarity)
+        // The identical neighbour shares all three terms; the partial one shares only "alpha".
+        assertEquals(setOf("alpha", "beta", "gamma"), neighbours[0].sharedTerms.toSet())
+        assertEquals(listOf("alpha"), neighbours[1].sharedTerms)
     }
 
     @Test
