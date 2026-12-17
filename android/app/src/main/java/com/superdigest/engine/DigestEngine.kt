@@ -7,14 +7,15 @@ package com.superdigest.engine
  * Native types so it runs fast, is unit-tested as plain Kotlin, and is reused
  * from the RN bridge.
  *
- * Digests are held in memory for now; the SQLite/FTS index (#6) replaces the
- * backing store behind [importBackup], [status] and [all] without changing
- * them.
+ * Digests are held in memory and indexed in a pure-Kotlin in-memory index
+ * (docs/adr/0004); [importBackup] rebuilds the index and similarity model, and
+ * [status], [all], [search] and [related] read from them.
  */
 class DigestEngine {
     private val importer = BackupImporter()
     private var digests: List<Digest> = emptyList()
     private var index: DigestIndex = DigestIndex(emptyList())
+    private var similarity: DigestSimilarity = DigestSimilarity(emptyList())
 
     /** A point-in-time summary of what the engine holds, for the UI's status line. */
     data class Status(
@@ -32,6 +33,7 @@ class DigestEngine {
     fun importBackup(backup: ByteArray): Int {
         digests = importer.import(backup)
         index = DigestIndex(digests)
+        similarity = DigestSimilarity(digests)
         return digests.size
     }
 
@@ -43,6 +45,12 @@ class DigestEngine {
         query: String,
         limit: Int = DigestIndex.DEFAULT_LIMIT,
     ): List<SearchResult> = index.search(query, limit)
+
+    /** The digests most similar to [digest], best first (its nearest neighbours). */
+    fun related(
+        digest: Digest,
+        limit: Int = DigestSimilarity.DEFAULT_LIMIT,
+    ): List<Neighbour> = similarity.related(digest, limit)
 
     /** The imported digests as JSON (the normalized model), for the user to keep. */
     fun exportJson(): String = DigestExporter.toJson(digests)

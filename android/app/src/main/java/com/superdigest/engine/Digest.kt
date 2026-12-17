@@ -63,3 +63,10 @@ fun documentNameFromPath(path: String): String {
     val name = base.substringBeforeLast('.', base)
     return name.ifEmpty { "Untitled Digest" }
 }
+
+/**
+ * The text a digest is indexed and compared by: its captured content, its
+ * comment and its source document name. Shared by the search index and the
+ * similarity model so the two always tokenize the same thing.
+ */
+internal fun Digest.indexableText(): String = "$text $comment ${provenance.documentName}"

@@ -56,6 +56,25 @@ class DigestEngineTest {
     }
 
     @Test
+    fun findsTheNeighboursOfADigestItImported() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"deep work focus","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"deep work focus","sourcePath":"Note/b.note","creationTime":2},
+                      {"content":"gardening in spring","sourcePath":"Note/c.note","creationTime":3}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val neighbours = engine.related(engine.all().first())
+        assertEquals(listOf("deep work focus"), neighbours.map { it.digest.text })
+    }
+
+    @Test
     fun importingAnEmptyBackupLeavesTheEngineEmpty() {
         val engine = DigestEngine()
         engine.importBackup(snbak("knowledge.json" to "[]".toByteArray(Charsets.UTF_8)))

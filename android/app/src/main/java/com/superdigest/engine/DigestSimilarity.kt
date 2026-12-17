@@ -1,0 +1,101 @@
+package com.superdigest.engine
+
+import kotlin.math.ln
+import kotlin.math.sqrt
+
+/** A digest paired with how similar it is to a reference digest (0..1, higher is more alike). */
+data class Neighbour(
+    val digest: Digest,
+    val similarity: Double,
+)
+
+/**
+ * Lexical similarity between digests. Each digest becomes a tf-idf vector over
+ * the same tokens search uses ([Digest.indexableText]), and similarity is the
+ * cosine between two vectors, so digests that share rarer words score higher
+ * than ones that only share common words. Built once per import; [related]
+ * ranks a digest's nearest neighbours. Pure Kotlin, unit-tested on the JVM, it
+ * is the base for Related Digests, near-duplicate detection and clustering
+ * (see docs/adr/0004-pure-kotlin-index.md).
+ */
+class DigestSimilarity(
+    private val digests: List<Digest>,
+) {
+    private val vectors: List<Map<String, Double>> = buildVectors()
+    private val norms: List<Double> = vectors.map { vector -> sqrt(vector.values.sumOf { it * it }) }
+
+    private fun buildVectors(): List<Map<String, Double>> {
+        val totalDocs = digests.size.toDouble()
+        val documentFrequency = HashMap<String, Int>()
+        val termCounts =
+            digests.map { digest ->
+                val counts = HashMap<String, Int>()
+                for (term in Tokenizer.tokenize(digest.indexableText())) {
+                    counts[term] = (counts[term] ?: 0) + 1
+                }
+                for (term in counts.keys) {
+                    documentFrequency[term] = (documentFrequency[term] ?: 0) + 1
+                }
+                counts
+            }
+        return termCounts.map { counts ->
+            val vector = HashMap<String, Double>()
+            for ((term, termFrequency) in counts) {
+                val idf = ln(1.0 + totalDocs / documentFrequency.getValue(term))
+                vector[term] = termFrequency * idf
+            }
+            vector
+        }
+    }
+
+    /** The digests most similar to [digest], best first, excluding it and anything with no overlap. */
+    fun related(
+        digest: Digest,
+        limit: Int = DEFAULT_LIMIT,
+    ): List<Neighbour> {
+        val target = positionOf(digest)
+        if (target < 0 || norms[target] == 0.0) return emptyList()
+        return digests.indices
+            .asSequence()
+            .filter { it != target }
+            .map { Neighbour(digests[it], cosine(target, it)) }
+            .filter { it.similarity > 0.0 }
+            .sortedByDescending { it.similarity }
+            .take(limit)
+            .toList()
+    }
+
+    /** The cosine similarity between two digests (0 when either is unknown or has no tokens). */
+    fun similarity(
+        first: Digest,
+        second: Digest,
+    ): Double {
+        val a = positionOf(first)
+        val b = positionOf(second)
+        return if (a < 0 || b < 0) 0.0 else cosine(a, b)
+    }
+
+    private fun positionOf(digest: Digest): Int {
+        val byIdentity = digests.indexOfFirst { it === digest }
+        return if (byIdentity >= 0) byIdentity else digests.indexOfFirst { it.id == digest.id }
+    }
+
+    private fun cosine(
+        a: Int,
+        b: Int,
+    ): Double {
+        val denominator = norms[a] * norms[b]
+        if (denominator == 0.0) return 0.0
+        val (smaller, larger) =
+            if (vectors[a].size <= vectors[b].size) vectors[a] to vectors[b] else vectors[b] to vectors[a]
+        var dot = 0.0
+        for ((term, weight) in smaller) {
+            dot += weight * (larger[term] ?: 0.0)
+        }
+        return dot / denominator
+    }
+
+    companion object {
+        const val DEFAULT_LIMIT = 10
+    }
+}
