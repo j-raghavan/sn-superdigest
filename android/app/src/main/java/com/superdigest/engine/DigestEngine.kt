@@ -44,6 +44,12 @@ class DigestEngine {
         limit: Int = DigestIndex.DEFAULT_LIMIT,
     ): List<SearchResult> = index.search(query, limit)
 
+    /** The imported digests as JSON (the normalized model), for the user to keep. */
+    fun exportJson(): String = DigestExporter.toJson(digests)
+
+    /** The imported digests as readable Markdown, grouped by source document. */
+    fun exportMarkdown(): String = DigestExporter.toMarkdown(digests)
+
     companion object {
         /** Bumped when the on-device index layout changes. */
         const val SCHEMA_VERSION = 1
