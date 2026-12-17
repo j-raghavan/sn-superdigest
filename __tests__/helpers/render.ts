@@ -1,0 +1,45 @@
+import type {ReactTestRendererJSON} from 'react-test-renderer';
+import type {Digest, SourceType} from '../../src/native/engine';
+
+/** Flatten a rendered tree to its visible text, so tests assert the copy shown. */
+export function textOf(
+  node: ReactTestRendererJSON | ReactTestRendererJSON[] | null,
+): string {
+  if (node == null) {
+    return '';
+  }
+  if (Array.isArray(node)) {
+    return node.map(textOf).join(' ');
+  }
+  const children = node.children ?? [];
+  return children
+    .map(child => (typeof child === 'string' ? child : textOf(child)))
+    .join('');
+}
+
+/** A Digest fixture with sensible defaults, overridable per field. */
+export function makeDigest(fields: {
+  id: string;
+  text?: string;
+  comment?: string;
+  type?: SourceType;
+  documentName?: string;
+  page?: string | null;
+  hasHandwriting?: boolean;
+}): Digest {
+  const documentName = fields.documentName ?? 'a';
+  return {
+    id: fields.id,
+    text: fields.text ?? 'text',
+    comment: fields.comment ?? '',
+    provenance: {
+      type: fields.type ?? 'NOTE',
+      path: `Source/${documentName}`,
+      page: fields.page ?? null,
+      documentName,
+    },
+    createdAt: 0,
+    modifiedAt: 0,
+    hasHandwriting: fields.hasHandwriting ?? false,
+  };
+}

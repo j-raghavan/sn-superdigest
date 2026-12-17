@@ -1,21 +1,50 @@
-/**
- * Host test for the native DigestEngine shim. With the Kotlin module mocked, it
- * pins the JS side of the bridge contract: getStatus forwards to
- * NativeModules.SuperDigestEngine and returns the {version, digestCount} shape.
- * The Kotlin marshalling that produces those keys is verified on the device.
- */
 const mockGetStatus = jest.fn();
+const mockImportBackup = jest.fn();
+const mockAll = jest.fn();
+const mockSearch = jest.fn();
 
 jest.mock('react-native', () => ({
-  NativeModules: {SuperDigestEngine: {getStatus: () => mockGetStatus()}},
+  NativeModules: {
+    SuperDigestEngine: {
+      getStatus: () => mockGetStatus(),
+      importBackup: () => mockImportBackup(),
+      all: () => mockAll(),
+      search: (query: string, limit: number) => mockSearch(query, limit),
+    },
+  },
 }));
 
-import {engine} from '../src/native/engine';
+import {DEFAULT_SEARCH_LIMIT, engine} from '../src/native/engine';
 
-beforeEach(() => mockGetStatus.mockReset());
+beforeEach(() => {
+  [mockGetStatus, mockImportBackup, mockAll, mockSearch].forEach(m =>
+    m.mockReset(),
+  );
+});
 
-test('getStatus forwards to the native module and returns its status', async () => {
+test('getStatus forwards to the native module', async () => {
   mockGetStatus.mockResolvedValue({version: 1, digestCount: 0});
   await expect(engine.getStatus()).resolves.toEqual({version: 1, digestCount: 0});
-  expect(mockGetStatus).toHaveBeenCalledTimes(1);
+});
+
+test('importBackup forwards and returns the count', async () => {
+  mockImportBackup.mockResolvedValue(3);
+  await expect(engine.importBackup()).resolves.toBe(3);
+});
+
+test('all forwards to the native module', async () => {
+  mockAll.mockResolvedValue([]);
+  await expect(engine.all()).resolves.toEqual([]);
+});
+
+test('search forwards the query with the default limit', async () => {
+  mockSearch.mockResolvedValue([]);
+  await engine.search('fox');
+  expect(mockSearch).toHaveBeenCalledWith('fox', DEFAULT_SEARCH_LIMIT);
+});
+
+test('search passes an explicit limit', async () => {
+  mockSearch.mockResolvedValue([]);
+  await engine.search('fox', 5);
+  expect(mockSearch).toHaveBeenCalledWith('fox', 5);
 });

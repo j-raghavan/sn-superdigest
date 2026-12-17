@@ -1,30 +1,24 @@
 /**
  * Smoke test over App: it renders the home screen, and the Close button reaches
- * PluginManager.closePluginView.
+ * PluginManager.closePluginView. HomeScreen's own states are covered in
+ * HomeScreen.test.tsx; here the engine is mocked empty.
  */
 jest.mock('sn-plugin-lib', () => ({
   PluginManager: {closePluginView: jest.fn().mockResolvedValue(true)},
 }));
 
+jest.mock('../src/native/engine', () => ({
+  engine: {
+    all: jest.fn().mockResolvedValue([]),
+    importBackup: jest.fn().mockResolvedValue(0),
+    search: jest.fn().mockResolvedValue([]),
+  },
+}));
+
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import App from '../App';
-
-// Flatten a rendered tree to its visible text, so a test asserts the copy the
-// user sees rather than merely that something rendered.
-type Json = ReactTestRenderer.ReactTestRendererJSON;
-function textOf(node: Json | Json[] | null): string {
-  if (node == null) {
-    return '';
-  }
-  if (Array.isArray(node)) {
-    return node.map(textOf).join(' ');
-  }
-  const children = node.children ?? [];
-  return children
-    .map(child => (typeof child === 'string' ? child : textOf(child)))
-    .join(' ');
-}
+import {textOf} from './helpers/render';
 
 test('renders the home screen title and empty state', async () => {
   let renderer: ReactTestRenderer.ReactTestRenderer;
