@@ -1,0 +1,15 @@
+{
+  "name": "SuperDigest",
+  "desc": "Make sense of your Digests together: import, search, find related snippets, surface recurring themes and explore them as a knowledge map. Runs on-device.",
+  "iconPath": "assets/icon.png",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "pluginID": "snsuperdigstv1",
+  "pluginKey": "SuperDigest",
+  "jsMainPath": "index",
+  "uses-permissions": [
+    "plugin.permission.FILE:READ",
+    "plugin.permission.FILE:WRITE",
+    "plugin.permission.FILE:DELETE"
+  ]
+}
