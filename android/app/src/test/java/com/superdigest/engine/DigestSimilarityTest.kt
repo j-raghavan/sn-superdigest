@@ -63,6 +63,11 @@ class DigestSimilarityTest {
     }
 
     @Test
+    fun weightedTermsAreEmptyForADigestNotInTheCorpus() {
+        assertTrue(similarity.weightedTerms(digest("99", "alpha beta gamma")).isEmpty())
+    }
+
+    @Test
     fun aDigestWithNoTokensHasNoNeighboursAndZeroSimilarity() {
         val withEmpty = listOf(digest("empty", ""), digest("full", "alpha beta"))
         val model = DigestSimilarity(withEmpty)

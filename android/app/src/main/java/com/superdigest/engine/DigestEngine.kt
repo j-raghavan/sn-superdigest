@@ -56,6 +56,10 @@ class DigestEngine {
     fun duplicates(threshold: Double = NearDuplicateFinder.DEFAULT_THRESHOLD): List<DuplicateGroup> =
         NearDuplicateFinder(digests, similarity, threshold).groups()
 
+    /** The imported digests clustered into themes, each labelled by its top keywords. */
+    fun clusters(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> =
+        DigestClusterer(digests, similarity, edgeThreshold).cluster()
+
     /** The imported digests as JSON (the normalized model), for the user to keep. */
     fun exportJson(): String = DigestExporter.toJson(digests)
 

@@ -95,6 +95,25 @@ class DigestEngineTest {
     }
 
     @Test
+    fun clustersTheDigestsItImportedIntoThemes() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"deep work focus concentration","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"deep work focus attention","sourcePath":"Note/b.note","creationTime":2},
+                      {"content":"gardening tomatoes soil spring","sourcePath":"Note/c.note","creationTime":3}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val clusters = engine.clusters()
+        assertEquals(2, clusters.size)
+    }
+
+    @Test
     fun importingAnEmptyBackupLeavesTheEngineEmpty() {
         val engine = DigestEngine()
         engine.importBackup(snbak("knowledge.json" to "[]".toByteArray(Charsets.UTF_8)))

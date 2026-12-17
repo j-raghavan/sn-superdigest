@@ -75,6 +75,12 @@ class DigestSimilarity(
         return if (a < 0 || b < 0) 0.0 else cosine(a, b)
     }
 
+    /** The tf-idf term weights for a digest, so clustering can reuse the same vectors (empty when unknown). */
+    internal fun weightedTerms(digest: Digest): Map<String, Double> {
+        val position = positionOf(digest)
+        return if (position < 0) emptyMap() else vectors[position]
+    }
+
     private fun positionOf(digest: Digest): Int {
         val byIdentity = digests.indexOfFirst { it === digest }
         return if (byIdentity >= 0) byIdentity else digests.indexOfFirst { it.id == digest.id }
