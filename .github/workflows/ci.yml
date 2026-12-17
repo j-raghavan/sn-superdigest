@@ -46,7 +46,7 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci
-      - run: ./gradlew :app:testDebugUnitTest :app:koverVerify
+      - run: ./gradlew :app:ktlintCheck :app:detekt :app:testDebugUnitTest :app:koverVerify
         working-directory: android
 
   build:

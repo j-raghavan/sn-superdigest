@@ -10,12 +10,31 @@ import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import App from '../App';
 
-test('renders the home screen', async () => {
+// Flatten a rendered tree to its visible text, so a test asserts the copy the
+// user sees rather than merely that something rendered.
+type Json = ReactTestRenderer.ReactTestRendererJSON;
+function textOf(node: Json | Json[] | null): string {
+  if (node == null) {
+    return '';
+  }
+  if (Array.isArray(node)) {
+    return node.map(textOf).join(' ');
+  }
+  const children = node.children ?? [];
+  return children
+    .map(child => (typeof child === 'string' ? child : textOf(child)))
+    .join(' ');
+}
+
+test('renders the home screen title and empty state', async () => {
   let renderer: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
     renderer = ReactTestRenderer.create(<App />);
   });
-  expect(renderer!.toJSON()).not.toBeNull();
+  const content = textOf(renderer!.toJSON());
+  expect(content).toContain('SuperDigest');
+  expect(content).toContain('No digests imported yet');
+  expect(content).toContain('Import a Digest backup');
 });
 
 test('the close button closes the plugin view', async () => {

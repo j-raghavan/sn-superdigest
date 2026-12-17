@@ -1,4 +1,4 @@
-# 0003 — Kotlin engine for speed
+# 0003: Kotlin engine for speed
 
 Status: accepted
 

@@ -4,7 +4,7 @@
   "iconPath": "assets/icon.png",
   "versionName": "0.1.0",
   "versionCode": "100",
-  "pluginID": "snsuperdigstv1",
+  "pluginID": "snsuperdigestv1",
   "pluginKey": "SuperDigest",
   "jsMainPath": "index",
   "uses-permissions": [

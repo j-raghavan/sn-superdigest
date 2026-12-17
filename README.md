@@ -11,13 +11,14 @@ could not see which ideas connected, which themes kept coming back, or where a
 half-remembered snippet had come from. SuperDigest sits one level above Digest
 and turns that pile into something I can actually work with.
 
-It reads the digests I have already captured and lets me:
+It reads the digests I have already captured. Built out across the milestones
+below, it lets me:
 
 - **Browse and search** every digest across categories and sources.
-- **Find related digests** — for any snippet, the ones most like it, with a note
+- **Find related digests**: for any snippet, the ones most like it, with a note
   on why they are related and a jump back to where each came from.
-- **See recurring themes** — digests that circle the same idea, grouped together.
-- **Explore the map** — a cluster-first knowledge graph of how my digests connect.
+- **See recurring themes**: digests that circle the same idea, grouped together.
+- **Explore the map**: a cluster-first knowledge graph of how my digests connect.
 - **Export** to Markdown and JSON, so my digests stay mine.
 
 It runs entirely on the device. No account, no cloud, no API key.
@@ -37,9 +38,9 @@ fast on a large collection. React Native handles only the screens. See
 
 Early. The repository is being built in milestones:
 
-- **v0.1 Digest Explorer** — import, browse, search, export.
-- **v0.2 Connected Digests** — related digests, near-duplicates, theme clusters.
-- **v0.3 Knowledge Map** — the cluster-first graph view.
+- **v0.1 Digest Explorer**: import, browse, search, export.
+- **v0.2 Connected Digests**: related digests, near-duplicates, theme clusters.
+- **v0.3 Knowledge Map**: the cluster-first graph view.
 
 See the open issues and `docs/adr/` for the design decisions behind each.
 

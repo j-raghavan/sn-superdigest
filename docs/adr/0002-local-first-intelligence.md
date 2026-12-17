@@ -1,4 +1,4 @@
-# 0002 — Local-first intelligence
+# 0002: Local-first intelligence
 
 Status: accepted
 

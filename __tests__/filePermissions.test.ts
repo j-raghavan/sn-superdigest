@@ -37,6 +37,30 @@ test('asks for read, write and delete in turn when none is granted, and is true 
     FILE_WRITE,
     FILE_DELETE,
   ]);
+  expect(warn).toHaveBeenCalledWith(
+    '[SUPERDIGEST][PERM] plugin.permission.FILE:READ -> 2',
+  );
+});
+
+test('keeps asking after a refusal and a throw, so later permissions are still requested', async () => {
+  mockHasPermission.mockResolvedValue(0);
+  mockRequestPermission.mockImplementation(async (name: string) => {
+    if (name === FILE_READ) {
+      return 0; // refused first
+    }
+    if (name === FILE_WRITE) {
+      throw new Error('boom'); // throws in the middle
+    }
+    return 2; // DELETE granted last
+  });
+  expect(await requestFileAccess()).toBe(false);
+  // The per-iteration try/catch must not short-circuit the loop: READ was
+  // refused and WRITE threw, yet DELETE is still requested afterward.
+  expect(mockRequestPermission.mock.calls.map(([name]) => name)).toEqual([
+    FILE_READ,
+    FILE_WRITE,
+    FILE_DELETE,
+  ]);
 });
 
 test('does not ask for what is already granted', async () => {

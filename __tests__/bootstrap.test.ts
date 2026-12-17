@@ -67,6 +67,9 @@ test('registers the sidebar button on NOTE and DOC as a full-screen entry point'
     name: 'SuperDigest',
     icon: 'file:///icon.png',
     showType: 1,
+    // regionType 3 (fullscreen, won't dismiss) is what makes the entry open a
+    // view; without it the host defaults to 0 (no show).
+    regionType: 3,
   });
 });
 

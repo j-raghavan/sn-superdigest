@@ -1,4 +1,4 @@
-# 0001 — Backup-first Digest access
+# 0001: Backup-first Digest access
 
 Status: accepted
 

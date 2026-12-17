@@ -19,8 +19,9 @@ const ALL = [FILE_READ, FILE_WRITE, FILE_DELETE];
 
 /**
  * Ask for read, write and delete as the plugin loads. Each is asked for only
- * when not granted yet (hasPermission: 0 not granted, 1 granted;
- * requestPermission: 0 deny, 1 while-using, 2 always). A request never rejects:
+ * when not granted yet (hasPermission: 0 not granted, 1 or 2 granted;
+ * requestPermission: 0 deny, 1 while-using, 2 always, -1 cancel). A request
+ * never rejects:
  * a failure counts as not granted and the next permission is still asked for.
  * Resolves true only when all three are granted.
  */

@@ -13,6 +13,11 @@ import {requestFileAccess} from './src/infrastructure/filePermissions';
 
 const BUTTON_TYPE_SIDEBAR = 1;
 const SHOW_TYPE_WITH_UI = 1;
+// regionType 3 = "Fullscreen display, won't dismiss" (NativePluginManager.d.ts).
+// SuperDigest opens a persistent full-screen browser over the digest
+// collection, the same as sn-canvas, not a dismissable popup. Omit this and the
+// host defaults regionType to 0 (no show), so the sidebar entry opens nothing.
+const REGION_TYPE_FULLSCREEN_PERSISTENT = 3;
 
 AppRegistry.registerComponent(appName, () => App);
 
@@ -26,4 +31,5 @@ PluginManager.registerButton(BUTTON_TYPE_SIDEBAR, ['NOTE', 'DOC'], {
   name: 'SuperDigest',
   icon,
   showType: SHOW_TYPE_WITH_UI,
+  regionType: REGION_TYPE_FULLSCREEN_PERSISTENT,
 });

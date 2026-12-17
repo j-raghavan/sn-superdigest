@@ -9,7 +9,10 @@ package com.superdigest.engine
  */
 class DigestEngine {
     /** A point-in-time summary of what the engine holds, for the UI's status line. */
-    data class Status(val version: Int, val digestCount: Int)
+    data class Status(
+        val version: Int,
+        val digestCount: Int,
+    )
 
     fun status(): Status = Status(version = SCHEMA_VERSION, digestCount = 0)
 
