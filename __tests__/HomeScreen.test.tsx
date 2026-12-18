@@ -3,15 +3,22 @@ const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
 const mockRelated = jest.fn();
 const mockMap = jest.fn();
+const mockPickBackup = jest.fn();
+const mockOpenSource = jest.fn();
 
 jest.mock('sn-plugin-lib', () => ({
   PluginManager: {closePluginView: jest.fn()},
 }));
 
+jest.mock('../src/native/host', () => ({
+  pickBackup: () => mockPickBackup(),
+  openSource: (digest: unknown) => mockOpenSource(digest),
+}));
+
 jest.mock('../src/native/engine', () => ({
   engine: {
     all: () => mockAll(),
-    importBackup: () => mockImportBackup(),
+    importBackup: (path: string) => mockImportBackup(path),
     search: (query: string) => mockSearch(query),
     related: (digest: unknown) => mockRelated(digest),
     map: () => mockMap(),
@@ -29,6 +36,8 @@ beforeEach(() => {
   mockSearch.mockReset();
   mockRelated.mockReset();
   mockMap.mockReset();
+  mockPickBackup.mockReset();
+  mockOpenSource.mockReset().mockResolvedValue(true);
 });
 
 async function render(): Promise<ReactTestRenderer.ReactTestRenderer> {
@@ -84,6 +93,7 @@ test('lists imported digests grouped by category with provenance', async () => {
 
 test('import shows progress, pulls a backup, then reloads the list', async () => {
   mockAll.mockResolvedValueOnce([]);
+  mockPickBackup.mockResolvedValue('/storage/emulated/0/EXPORT/digest.snbak');
   let finishImport: (count: number) => void = () => {};
   mockImportBackup.mockReturnValueOnce(
     new Promise<number>(resolve => {
@@ -105,8 +115,24 @@ test('import shows progress, pulls a backup, then reloads the list', async () =>
     finishImport(1);
   });
 
-  expect(mockImportBackup).toHaveBeenCalledTimes(1);
+  expect(mockImportBackup).toHaveBeenCalledWith(
+    '/storage/emulated/0/EXPORT/digest.snbak',
+  );
   expect(textOf(renderer.toJSON())).toContain('freshly imported');
+});
+
+test('cancelling the backup picker imports nothing', async () => {
+  mockAll.mockResolvedValueOnce([]);
+  mockPickBackup.mockResolvedValue(null);
+
+  const renderer = await render();
+
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-import'}).props.onPress();
+  });
+
+  expect(mockImportBackup).not.toHaveBeenCalled();
+  expect(textOf(renderer.toJSON())).not.toContain('Importing...');
 });
 
 test('searching shows ranked matches and hides the browse list', async () => {
@@ -157,10 +183,13 @@ test('tapping a digest opens its detail, then its related panel, then back', asy
   });
   expect(textOf(renderer.toJSON())).toContain('See related digests');
 
-  // Opening the source is a no-op placeholder until the device bridge (#2).
+  // Opening the source asks the host to open the digest's document.
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-open-source'}).props.onPress();
   });
+  expect(mockOpenSource).toHaveBeenCalledWith(
+    expect.objectContaining({id: '1'}),
+  );
 
   await act(async () => {
     renderer.root
@@ -183,7 +212,7 @@ test('the map opens a theme, which opens a digest detail', async () => {
   mockMap.mockResolvedValue([
     {
       cluster: {
-        label: 'deep work',
+        label: '',
         keywords: ['deep'],
         summary: 'deep work is valuable',
         members: [makeDigest({id: '1', text: 'deep work is valuable'})],
@@ -198,7 +227,8 @@ test('the map opens a theme, which opens a digest detail', async () => {
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-map-toggle'}).props.onPress();
   });
-  expect(textOf(renderer.toJSON())).toContain('deep work');
+  // A cluster with no label falls back to "Theme", on the map and in its view.
+  expect(textOf(renderer.toJSON())).toContain('Theme');
 
   await act(async () => {
     renderer.root

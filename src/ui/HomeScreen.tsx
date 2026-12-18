@@ -11,7 +11,7 @@ import {PluginManager} from 'sn-plugin-lib';
 import {Cluster, Digest, SearchResult, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
 import {sourceLabel} from '../domain/relations';
-import {TAG, debugLog} from '../diagnostics/log';
+import {openSource, pickBackup} from '../native/host';
 import RelatedPanel from './RelatedPanel';
 import KnowledgeMap from './KnowledgeMap';
 import DigestDetail from './DigestDetail';
@@ -39,9 +39,13 @@ export default function HomeScreen(): React.JSX.Element {
   }, [load]);
 
   const onImport = useCallback(async () => {
+    const path = await pickBackup();
+    if (path === null) {
+      return;
+    }
     setBusy(true);
     try {
-      await engine.importBackup();
+      await engine.importBackup(path);
       await load();
     } finally {
       setBusy(false);
@@ -58,8 +62,7 @@ export default function HomeScreen(): React.JSX.Element {
   }, []);
 
   const onOpenSource = useCallback((digest: Digest) => {
-    // Opening the source document is wired on the device (#2); note the intent.
-    debugLog(TAG, 'open-source', digest.id);
+    openSource(digest);
   }, []);
 
   if (related) {

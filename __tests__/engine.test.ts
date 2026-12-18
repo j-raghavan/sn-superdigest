@@ -8,7 +8,7 @@ jest.mock('react-native', () => ({
   NativeModules: {
     SuperDigestEngine: {
       getStatus: () => mockGetStatus(),
-      importBackup: () => mockImportBackup(),
+      importBackup: (path: string) => mockImportBackup(path),
       all: () => mockAll(),
       search: (query: string, limit: number) => mockSearch(query, limit),
       related: (id: string, limit: number) => mockRelated(id, limit),
@@ -60,9 +60,10 @@ test('getStatus forwards to the native module', async () => {
   await expect(engine.getStatus()).resolves.toEqual({version: 1, digestCount: 0});
 });
 
-test('importBackup forwards and returns the count', async () => {
+test('importBackup forwards the path and returns the count', async () => {
   mockImportBackup.mockResolvedValue(3);
-  await expect(engine.importBackup()).resolves.toBe(3);
+  await expect(engine.importBackup('/EXPORT/digest.snbak')).resolves.toBe(3);
+  expect(mockImportBackup).toHaveBeenCalledWith('/EXPORT/digest.snbak');
 });
 
 test('all forwards to the native module', async () => {

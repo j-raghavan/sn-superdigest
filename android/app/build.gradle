@@ -257,6 +257,7 @@ kover {
                     // Thin RN bridge: marshals calls to the engine, verified on the device.
                     "com.superdigest.bridge.SuperDigestEngineModule*",
                     "com.superdigest.bridge.SuperDigestPackage*",
+                    "com.superdigest.bridge.EngineMarshal*",
                     // RN autolinking-generated (app:generateAutolinkingPackageList): not our
                     // code, not unit-testable (just instantiates a static package list).
                     "com.facebook.react.PackageList",

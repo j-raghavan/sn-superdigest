@@ -62,7 +62,7 @@ export const DEFAULT_RELATED_LIMIT = 10;
 
 type SuperDigestEngineNative = {
   getStatus(): Promise<EngineStatus>;
-  importBackup(): Promise<number>;
+  importBackup(path: string): Promise<number>;
   all(): Promise<Digest[]>;
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
@@ -75,9 +75,8 @@ const native = NativeModules.SuperDigestEngine as SuperDigestEngineNative;
 
 export const engine = {
   getStatus: (): Promise<EngineStatus> => native.getStatus(),
-  // Import the newest Digest backup from the device's EXPORT folder; resolves
-  // the number of digests imported.
-  importBackup: (): Promise<number> => native.importBackup(),
+  // Import the Digest backup at the given path; resolves the number imported.
+  importBackup: (path: string): Promise<number> => native.importBackup(path),
   all: (): Promise<Digest[]> => native.all(),
   search: (query: string, limit = DEFAULT_SEARCH_LIMIT): Promise<SearchResult[]> =>
     native.search(query, limit),
