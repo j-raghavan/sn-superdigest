@@ -65,14 +65,18 @@ const styles = StyleSheet.create({
   strip: {
     flex: 1,
     backgroundColor: COLORS.paper,
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-evenly',
     paddingVertical: SPACE.md,
   },
+  // Flat against the binder's left edge, rounded on the side that faces the
+  // spine, so each reads as a divider attached to the binder rather than a
+  // floating pill.
   tab: {
     width: TAB_WIDTH,
     height: TAB_HEIGHT,
-    borderRadius: TAB_WIDTH / 2,
+    borderTopRightRadius: TAB_WIDTH / 2,
+    borderBottomRightRadius: TAB_WIDTH / 2,
   },
   tabIdle: {backgroundColor: COLORS.fill, borderWidth: 1, borderColor: COLORS.edge},
   tabSelected: {backgroundColor: COLORS.ink},

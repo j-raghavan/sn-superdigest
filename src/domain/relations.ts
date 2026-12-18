@@ -25,6 +25,11 @@ export function sourceLabel(digest: Digest): string {
   return page ? `${documentName} · p.${page}` : documentName;
 }
 
+/** A count with a correctly singular/plural noun: "1 digest", "17 digests". */
+export function countLabel(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
 const MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',

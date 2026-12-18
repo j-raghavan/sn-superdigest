@@ -10,6 +10,7 @@ import {
 import {PluginManager} from 'sn-plugin-lib';
 import {Cluster, Digest, SearchResult, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
+import {countLabel} from '../domain/relations';
 import {openSource, pickBackup} from '../native/host';
 import TabStrip, {Tab} from './TabStrip';
 import DigestCard from './DigestCard';
@@ -135,7 +136,7 @@ export default function HomeScreen(): React.JSX.Element {
         <Text style={styles.brand}>SuperDigest</Text>
         <View style={styles.actions}>
           <Text style={styles.count}>
-            {digests.length} digests · {themes.length} themes
+            {countLabel(digests.length, 'digest')} · {countLabel(themes.length, 'theme')}
           </Text>
           <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
             <Text style={styles.action}>{busy ? 'Working...' : 'Import'}</Text>
@@ -204,7 +205,7 @@ function Page({
         <Text style={styles.pageTitle} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={styles.pageCount}>{total} digests</Text>
+        <Text style={styles.pageCount}>{countLabel(total, 'digest')}</Text>
       </View>
       {summary !== '' ? (
         <Text style={styles.pageSummary} numberOfLines={2}>
@@ -367,8 +368,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.lg,
     paddingTop: SPACE.lg,
   },
-  pageTitle: {flex: 1, fontSize: 30, fontWeight: '400', color: COLORS.faint},
-  pageCount: {marginLeft: SPACE.md, fontSize: 15, color: COLORS.faint},
+  pageTitle: {flex: 1, fontSize: 30, fontWeight: '600', color: COLORS.ink},
+  pageCount: {marginLeft: SPACE.md, fontSize: 15, color: COLORS.muted},
   pageSummary: {paddingHorizontal: SPACE.lg, marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted},
   pageRule: {height: 1, backgroundColor: COLORS.edge, marginHorizontal: SPACE.lg, marginTop: SPACE.md},
   group: {marginTop: SPACE.sm},
