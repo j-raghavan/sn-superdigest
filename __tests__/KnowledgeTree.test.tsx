@@ -87,6 +87,26 @@ test('opens on the root with its themes as the readable frontier', async () => {
   expect(widthOf(renderer, 'superdigest-tree-t0')).toBe(210);
 });
 
+test('shortens a long leaf label to a lead with an ellipsis', async () => {
+  const long =
+    'This is a very long passage that certainly exceeds the leaf lead length by a wide margin';
+  const unbroken = 'x'.repeat(80); // no spaces: cut falls back to a hard slice
+  const renderer = await render([
+    {
+      label: 'Focus',
+      keywords: ['x'],
+      summary: 's',
+      members: [makeDigest({id: '1', text: long}), makeDigest({id: '2', text: unbroken})],
+    },
+  ]);
+
+  await tap(renderer, 'superdigest-tree-t0'); // focus theme, reveal the members
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('…');
+  expect(content).not.toContain(long);
+  expect(content).not.toContain(unbroken);
+});
+
 test('focusing a theme enlarges its digests and shrinks the rest', async () => {
   const renderer = await render([theme('Focus', ['1', '2']), theme('Other', ['9'])]);
 

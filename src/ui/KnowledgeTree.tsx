@@ -15,6 +15,12 @@ const RELATED = 6;
 const VIEWPORT_PADDING = 12;
 const EDGE = 2;
 const ROOT = 'root';
+// Let a small region (like the four-theme overview) grow to fill the pane
+// instead of sitting tiny in the middle, but never magnify so far that the
+// e-ink text looks bloated.
+const MAX_ZOOM = 1.6;
+// Leaf labels are a short lead, not the whole passage, so a node reads at a glance.
+const LEAF_LEAD = 56;
 
 type Kind = 'root' | 'theme' | 'digest';
 type TNode =
@@ -137,7 +143,11 @@ function useZoom(
     const focusBox = boundingBox(model.focusRegion, positions, model.boxes);
     const innerW = Math.max(1, viewport.w - 2 * VIEWPORT_PADDING);
     const innerH = Math.max(1, viewport.h - 2 * VIEWPORT_PADDING);
-    const scale = Math.min(1, innerW / Math.max(1, focusBox.w), innerH / Math.max(1, focusBox.h));
+    const scale = Math.min(
+      MAX_ZOOM,
+      innerW / Math.max(1, focusBox.w),
+      innerH / Math.max(1, focusBox.h),
+    );
     const left = viewport.w / 2 - (1 - scale) * (width / 2) - scale * focusBox.cx;
     const top = viewport.h / 2 - (1 - scale) * (height / 2) - scale * focusBox.cy;
     return {scale, left, top};
@@ -203,7 +213,7 @@ function buildStructure(
           .slice(0, RELATED)
           .map(n => digestNode(`${id}/d${n.digest.id}`, n.digest, depth + 1))
       : [];
-    return {id, kind: 'digest', label: digest.text, digest, children};
+    return {id, kind: 'digest', label: lead(digest.text), digest, children};
   };
   return {
     id: ROOT,
@@ -214,9 +224,22 @@ function buildStructure(
       const children = expanded.has(id)
         ? theme.members.map(member => digestNode(`${id}/d${member.id}`, member, 2))
         : [];
-      return {id, kind: 'theme', label: theme.label || 'Theme', themeIndex: index, children};
+      const label = `${theme.label || 'Theme'} (${theme.members.length})`;
+      return {id, kind: 'theme', label, themeIndex: index, children};
     }),
   };
+}
+
+// A short, clean lead for a leaf label: the opening of the passage, cut at a
+// word boundary with an ellipsis when it runs long.
+function lead(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= LEAF_LEAD) {
+    return trimmed;
+  }
+  const cut = trimmed.slice(0, LEAF_LEAD);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 function withoutSubtree(expanded: Set<string>, id: string): Set<string> {
