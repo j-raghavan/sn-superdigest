@@ -97,7 +97,7 @@ export default function HomeScreen(): React.JSX.Element {
       {key: ALL, label: 'All', count: digests.length},
       ...themes.map((theme, index) => ({
         key: `theme-${index}`,
-        label: theme.label || 'Theme',
+        label: (theme.label || 'Theme').split(' · ')[0],
         count: theme.members.length,
       })),
       {key: MAP, label: 'Map'},

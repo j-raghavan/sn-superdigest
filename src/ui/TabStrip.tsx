@@ -48,7 +48,7 @@ function TabButton({
       onPress={() => onSelect(tab.key)}
       style={styles.tab}>
       <View style={[styles.tabBody, {backgroundColor: fill}]}>
-        <Text style={[styles.label, selected ? styles.labelSelected : null]} numberOfLines={2}>
+        <Text style={[styles.label, selected ? styles.labelSelected : null]} numberOfLines={1}>
           {tab.label}
         </Text>
         {tab.count !== undefined ? (
@@ -61,11 +61,11 @@ function TabButton({
 }
 
 const styles = StyleSheet.create({
-  strip: {backgroundColor: COLORS.paper},
+  strip: {width: 150, backgroundColor: COLORS.paper},
   content: {paddingVertical: SPACE.md, paddingLeft: SPACE.sm},
   tab: {flexDirection: 'row', alignItems: 'center', marginBottom: SPACE.sm},
   tabBody: {
-    width: 92,
+    width: 118,
     height: TAB_HEIGHT,
     justifyContent: 'center',
     paddingHorizontal: SPACE.md,
