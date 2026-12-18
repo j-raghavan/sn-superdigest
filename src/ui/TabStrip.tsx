@@ -1,25 +1,17 @@
-import React, {useCallback, useState} from 'react';
-import {
-  LayoutChangeEvent,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import {COLORS, RADIUS, SPACE} from './theme';
+import React from 'react';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {COLORS, SPACE} from './theme';
 
 export type Tab = {key: string; label: string; count?: number};
 
-const COMPACT_HEIGHT = 58;
-const GAP = SPACE.xs;
-const PAD = SPACE.xs;
-const TIP_WIDTH = 16;
+const TAB_WIDTH = 50;
+const TAB_HEIGHT = 168;
+const ROTOR_HEIGHT = 30;
 
-// The left edge of a ring binder: labelled divider flaps that point in toward
-// the spine. Unselected flaps stay compact and tightly stacked; the selected one
-// auto-expands to absorb the rest of the column, so the open section reads like a
-// pulled-out divider and there is no dead space. "All", one flap per theme, Map.
+// The left edge of a ring binder: slim curved divider tabs, one per section,
+// evenly spaced down the edge. Each is a vertical capsule with its label (and
+// count) running bottom-to-top through the middle, like the printed tab on a
+// plastic index divider. The selected tab is filled dark; the rest are light.
 export default function TabStrip({
   tabs,
   selectedKey,
@@ -29,102 +21,76 @@ export default function TabStrip({
   selectedKey: string;
   onSelect: (key: string) => void;
 }): React.JSX.Element {
-  const [height, setHeight] = useState(0);
-  const onLayout = useCallback((event: LayoutChangeEvent) => {
-    const measured = event.nativeEvent.layout.height;
-    setHeight(prev => (prev === measured ? prev : measured));
-  }, []);
-
-  const activeHeight = expandedHeight(height, tabs.length);
-
   return (
-    <ScrollView
-      style={styles.strip}
-      testID="superdigest-tabs"
-      onLayout={onLayout}
-      contentContainerStyle={styles.content}>
-      {tabs.map(tab => {
-        const selected = tab.key === selectedKey;
-        return (
-          <TabButton
-            key={tab.key}
-            tab={tab}
-            selected={selected}
-            height={selected ? activeHeight : COMPACT_HEIGHT}
-            onSelect={onSelect}
-          />
-        );
-      })}
-    </ScrollView>
+    <View style={styles.strip} testID="superdigest-tabs">
+      {tabs.map(tab => (
+        <TabButton
+          key={tab.key}
+          tab={tab}
+          selected={tab.key === selectedKey}
+          onSelect={onSelect}
+        />
+      ))}
+    </View>
   );
-}
-
-// The selected flap grows to fill whatever the compact flaps leave behind. Until
-// the column is measured, every flap stays compact.
-function expandedHeight(columnHeight: number, count: number): number {
-  if (columnHeight <= 0) {
-    return COMPACT_HEIGHT;
-  }
-  const spent = 2 * PAD + count * GAP + (count - 1) * COMPACT_HEIGHT;
-  return Math.max(COMPACT_HEIGHT, columnHeight - spent);
 }
 
 function TabButton({
   tab,
   selected,
-  height,
   onSelect,
 }: {
   tab: Tab;
   selected: boolean;
-  height: number;
   onSelect: (key: string) => void;
 }): React.JSX.Element {
-  const fill = selected ? COLORS.ink : COLORS.fill;
   return (
     <Pressable
       testID={`superdigest-tab-${tab.key}`}
       onPress={() => onSelect(tab.key)}
-      style={styles.tab}>
-      <View style={[styles.tabBody, {backgroundColor: fill, height}]}>
-        <Text
-          style={[styles.label, selected ? styles.labelSelected : null]}
-          numberOfLines={selected ? 2 : 1}>
+      style={[styles.tab, selected ? styles.tabSelected : styles.tabIdle]}>
+      <View style={styles.rotor}>
+        <Text style={[styles.label, selected ? styles.labelSelected : null]} numberOfLines={1}>
           {tab.label}
         </Text>
         {tab.count !== undefined ? (
           <Text style={[styles.count, selected ? styles.labelSelected : null]}>{tab.count}</Text>
         ) : null}
       </View>
-      <View
-        style={[
-          styles.tip,
-          {borderLeftColor: fill, borderTopWidth: height / 2, borderBottomWidth: height / 2},
-        ]}
-      />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: {flex: 1, backgroundColor: COLORS.paper},
-  content: {paddingVertical: PAD, paddingLeft: SPACE.sm},
-  tab: {flexDirection: 'row', alignItems: 'center', marginBottom: GAP},
-  tabBody: {
-    width: 118,
+  strip: {
+    flex: 1,
+    backgroundColor: COLORS.paper,
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+    paddingVertical: SPACE.md,
+  },
+  tab: {
+    width: TAB_WIDTH,
+    height: TAB_HEIGHT,
+    borderRadius: TAB_WIDTH / 2,
+  },
+  tabIdle: {backgroundColor: COLORS.fill, borderWidth: 1, borderColor: COLORS.edge},
+  tabSelected: {backgroundColor: COLORS.ink},
+  // The label is laid out horizontally at full length, then rotated a
+  // quarter-turn and centred, so it reads up the middle of the capsule without
+  // the capsule's narrow width clipping it.
+  rotor: {
+    position: 'absolute',
+    left: (TAB_WIDTH - TAB_HEIGHT) / 2,
+    top: (TAB_HEIGHT - ROTOR_HEIGHT) / 2,
+    width: TAB_HEIGHT,
+    height: ROTOR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: SPACE.md,
-    borderTopLeftRadius: RADIUS,
-    borderBottomLeftRadius: RADIUS,
+    transform: [{rotate: '-90deg'}],
   },
-  tip: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: TIP_WIDTH,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-  },
-  label: {fontSize: 16, color: COLORS.ink},
+  label: {fontSize: 16, color: COLORS.ink, letterSpacing: 0.5},
   labelSelected: {color: COLORS.paper, fontWeight: '700'},
-  count: {marginTop: SPACE.xs, fontSize: 14, color: COLORS.muted},
+  count: {marginLeft: SPACE.sm, fontSize: 14, color: COLORS.muted},
 });

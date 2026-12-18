@@ -328,7 +328,7 @@ const styles = StyleSheet.create({
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
   // The binder: tab strip, ring spine, then the page.
   body: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
-  tabColumn: {width: 150, flexShrink: 0},
+  tabColumn: {width: 74, flexShrink: 0},
   rings: {width: 30, flexShrink: 0, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: SPACE.xl},
   ring: {
     width: 26,
