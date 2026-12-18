@@ -25,7 +25,13 @@ type TNode =
 type Tier = 'frontier' | 'focus' | 'trail' | 'dim';
 type Box = {w: number; h: number; font: number; lines: number; opacity: number};
 
-export default function KnowledgeTree({themes}: {themes: Cluster[]}): React.JSX.Element {
+export default function KnowledgeTree({
+  themes,
+  onOpen,
+}: {
+  themes: Cluster[];
+  onOpen: (digest: Digest) => void;
+}): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [related, setRelated] = useState<Record<string, Neighbour[]>>({});
   const [focusId, setFocusId] = useState<string>(ROOT);
@@ -45,9 +51,15 @@ export default function KnowledgeTree({themes}: {themes: Cluster[]}): React.JSX.
 
   const onNodePress = useCallback(
     async (node: TNode) => {
-      // Tapping the node you are already focused on collapses it; tapping any
-      // other node focuses it (and expands it, loading related digests once).
+      // Re-tapping the node you are already focused on: a leaf digest (nothing
+      // left to expand) opens so you can read it; anything with children
+      // collapses. Tapping any other node focuses it (and expands it, loading
+      // related digests once).
       if (node.id === focusId && expanded.has(node.id)) {
+        if (node.kind === 'digest' && node.children.length === 0) {
+          onOpen(node.digest);
+          return;
+        }
         setExpanded(prev => withoutSubtree(prev, node.id));
         setFocusId(parentIdOf(node.id));
         return;
@@ -59,7 +71,7 @@ export default function KnowledgeTree({themes}: {themes: Cluster[]}): React.JSX.
         setRelated(prev => ({...prev, [node.digest.id]: found}));
       }
     },
-    [focusId, expanded, related],
+    [focusId, expanded, related, onOpen],
   );
 
   const model = useMemo(

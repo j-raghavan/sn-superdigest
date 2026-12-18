@@ -10,8 +10,11 @@ import KnowledgeTree from '../src/ui/KnowledgeTree';
 import {makeDigest, textOf} from './helpers/render';
 import type {Cluster, Neighbour} from '../src/native/engine';
 
+const mockOpen = jest.fn();
+
 beforeEach(() => {
   mockRelated.mockReset().mockResolvedValue([]);
+  mockOpen.mockReset();
 });
 
 function theme(label: string, ids: string[]): Cluster {
@@ -35,7 +38,9 @@ function neighbour(id: string): Neighbour {
 async function render(themes: Cluster[]) {
   let renderer: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
-    renderer = ReactTestRenderer.create(<KnowledgeTree themes={themes} />);
+    renderer = ReactTestRenderer.create(
+      <KnowledgeTree themes={themes} onOpen={mockOpen} />,
+    );
   });
   return renderer!;
 }
@@ -109,6 +114,21 @@ test('tapping the focused node again collapses it', async () => {
   expect(widthOf(renderer, 'superdigest-tree-t0')).toBe(210);
 });
 
+test('re-tapping a focused leaf digest opens it instead of collapsing', async () => {
+  // No related digests, so the member digest is a leaf once focused.
+  const renderer = await render([theme('Focus', ['1'])]);
+
+  await tap(renderer, 'superdigest-tree-t0'); // focus theme, show member
+  await tap(renderer, 'superdigest-tree-t0/d1'); // focus the leaf, load related -> none
+  expect(mockOpen).not.toHaveBeenCalled();
+
+  await tap(renderer, 'superdigest-tree-t0/d1'); // leaf, nothing to expand: open it
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  expect(mockOpen.mock.calls[0][0]).toMatchObject({id: '1'});
+  // Opening does not collapse the branch: the leaf is still on screen.
+  expect(renderer.root.findByProps({testID: 'superdigest-tree-t0/d1'})).toBeTruthy();
+});
+
 test('focusing a digest walks the related graph, loading once and capping depth', async () => {
   mockRelated.mockResolvedValue([neighbour('9')]);
   const renderer = await render([theme('Focus', ['1'])]);
@@ -171,7 +191,7 @@ test('tolerates a focus whose node disappears when the themes change', async () 
   await tap(renderer, 'superdigest-tree-t0/d1'); // focus is now a member digest
 
   await act(async () => {
-    renderer.update(<KnowledgeTree themes={[]} />);
+    renderer.update(<KnowledgeTree themes={[]} onOpen={mockOpen} />);
   });
 
   // The focused id is gone; only the root is left and nothing throws.

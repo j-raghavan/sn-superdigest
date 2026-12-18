@@ -153,7 +153,7 @@ export default function HomeScreen(): React.JSX.Element {
         <BinderRings />
         <View style={styles.page}>
           {selected === MAP ? (
-            <KnowledgeTree themes={themes} />
+            <KnowledgeTree themes={themes} onOpen={setDetail} />
           ) : (
             <Page
               digests={digests}
