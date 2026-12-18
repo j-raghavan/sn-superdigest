@@ -21,6 +21,3 @@ export const SPACE = {
 } as const;
 
 export const RADIUS = 10;
-
-// Left navigation rail width, a quarter of the screen like the Digest app.
-export const RAIL_WIDTH = 300;

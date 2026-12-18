@@ -14,18 +14,19 @@ import {openSource, pickBackup} from '../native/host';
 import NavigationRail, {RailItem} from './NavigationRail';
 import DigestCard from './DigestCard';
 import RelatedPanel from './RelatedPanel';
-import KnowledgeMap from './KnowledgeMap';
+import KnowledgeTree from './KnowledgeTree';
 import DigestDetail from './DigestDetail';
 import {COLORS, SPACE} from './theme';
 
 const ALL = 'all';
 
-// The home screen is a two-pane browser, like the Digest app but one level up:
-// the left rail is the themes SuperDigest discovered (not manual folders), and
-// the right pane shows the digests for the selected theme as cards. On open it
-// reads the live Digest collection automatically; Import is the fallback when
-// the live provider is unavailable. Search, the theme map, and a digest's
-// related digests sit on top.
+// The home screen is a two-column browser on the golden ratio. The left column
+// (the minor section) holds the themes SuperDigest discovered on top and the
+// interactive knowledge map underneath; the right column shows the digests for
+// the selected theme as cards. On open it reads the live Digest collection
+// automatically; Import is the fallback when the live provider is unavailable.
+// Search, the map (which expands to full screen), and a digest's related digests
+// sit on top.
 export default function HomeScreen(): React.JSX.Element {
   const [digests, setDigests] = useState<Digest[]>([]);
   const [themes, setThemes] = useState<Cluster[]>([]);
@@ -33,7 +34,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
-  const [onMap, setOnMap] = useState(false);
+  const [mapFull, setMapFull] = useState(false);
   const [detail, setDetail] = useState<Digest | null>(null);
   const [related, setRelated] = useState<Digest | null>(null);
 
@@ -87,12 +88,12 @@ export default function HomeScreen(): React.JSX.Element {
     setSelected(key);
     setQuery('');
     setResults([]);
-    setOnMap(false);
   }, []);
 
   const onOpenTheme = useCallback((index: number) => {
     setSelected(`theme-${index}`);
-    setOnMap(false);
+    setQuery('');
+    setResults([]);
   }, []);
 
   const onOpenSource = useCallback((digest: Digest) => {
@@ -139,11 +140,6 @@ export default function HomeScreen(): React.JSX.Element {
         <Text style={styles.brand}>SuperDigest</Text>
         <View style={styles.actions}>
           <Pressable
-            testID="superdigest-map-toggle"
-            onPress={() => setOnMap(value => !value)}>
-            <Text style={styles.action}>{onMap ? 'List' : 'Map'}</Text>
-          </Pressable>
-          <Pressable
             testID="superdigest-import"
             onPress={onImport}
             disabled={busy}>
@@ -155,39 +151,54 @@ export default function HomeScreen(): React.JSX.Element {
         </View>
       </View>
 
-      {onMap ? (
-        <KnowledgeMap onOpenCluster={onOpenTheme} />
-      ) : (
-        <View style={styles.panes}>
-          <NavigationRail
-            allItem={{key: ALL, label: 'All', count: digests.length}}
-            themes={themeItems}
-            selectedKey={selected}
-            onSelect={onSelectRail}
-          />
-          <View style={styles.pane}>
-            <PaneHeader
-              title={activeTheme ? activeTheme.label || 'Theme' : 'All digests'}
-              summary={activeTheme ? activeTheme.summary : ''}
-            />
-            <TextInput
-              testID="superdigest-search"
-              style={styles.search}
-              placeholder="Search digests"
-              placeholderTextColor={COLORS.muted}
-              value={query}
-              onChangeText={onSearch}
-            />
-            <Content
-              digests={digests}
-              theme={activeTheme}
-              query={query}
-              results={results}
-              onOpen={setDetail}
+      <View style={styles.panes}>
+        <View style={styles.leftColumn}>
+          <View style={styles.railArea}>
+            <NavigationRail
+              allItem={{key: ALL, label: 'All', count: digests.length}}
+              themes={themeItems}
+              selectedKey={selected}
+              onSelect={onSelectRail}
             />
           </View>
+          <KnowledgeTree
+            themes={themes}
+            fullScreen={false}
+            onToggleFullScreen={() => setMapFull(true)}
+            onSelectTheme={onOpenTheme}
+          />
         </View>
-      )}
+        <View style={styles.pane}>
+          <PaneHeader
+            title={activeTheme ? activeTheme.label || 'Theme' : 'All digests'}
+            summary={activeTheme ? activeTheme.summary : ''}
+          />
+          <TextInput
+            testID="superdigest-search"
+            style={styles.search}
+            placeholder="Search digests"
+            placeholderTextColor={COLORS.muted}
+            value={query}
+            onChangeText={onSearch}
+          />
+          <Content
+            digests={digests}
+            theme={activeTheme}
+            query={query}
+            results={results}
+            onOpen={setDetail}
+          />
+        </View>
+      </View>
+
+      {mapFull ? (
+        <KnowledgeTree
+          themes={themes}
+          fullScreen
+          onToggleFullScreen={() => setMapFull(false)}
+          onSelectTheme={onOpenTheme}
+        />
+      ) : null}
     </View>
   );
 }
@@ -312,8 +323,16 @@ const styles = StyleSheet.create({
   brand: {fontSize: 24, fontWeight: '700', color: COLORS.ink},
   actions: {flexDirection: 'row'},
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
+  // The two columns on the golden ratio: the left (minor) is 0.382 of the width,
+  // the right (major) 0.618, expressed as relative flex.
   panes: {flex: 1, flexDirection: 'row'},
-  pane: {flex: 1},
+  leftColumn: {
+    flex: 382,
+    borderRightWidth: 1,
+    borderRightColor: COLORS.line,
+  },
+  railArea: {flex: 1},
+  pane: {flex: 618},
   paneHeader: {
     paddingHorizontal: SPACE.lg,
     paddingTop: SPACE.lg,

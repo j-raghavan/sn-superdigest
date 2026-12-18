@@ -1,6 +1,6 @@
 import React from 'react';
 import {Pressable, ScrollView, StyleSheet, Text} from 'react-native';
-import {COLORS, RAIL_WIDTH, SPACE} from './theme';
+import {COLORS, SPACE} from './theme';
 
 export type RailItem = {key: string; label: string; count: number};
 
@@ -68,9 +68,7 @@ function Item({
 
 const styles = StyleSheet.create({
   rail: {
-    width: RAIL_WIDTH,
-    borderRightWidth: 1,
-    borderRightColor: COLORS.line,
+    flex: 1,
     backgroundColor: COLORS.paper,
   },
   content: {paddingVertical: SPACE.md},
