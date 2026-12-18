@@ -38,7 +38,7 @@ beforeEach(() => {
   mockImportBackup.mockReset();
   mockSearch.mockReset();
   mockRelated.mockReset();
-  mockMap.mockReset();
+  mockMap.mockReset().mockResolvedValue([]);
   mockPickBackup.mockReset();
   mockOpenSource.mockReset().mockResolvedValue(true);
 });
@@ -62,7 +62,7 @@ function type(renderer: ReactTestRenderer.ReactTestRenderer, text: string) {
 test('shows the empty state when nothing is imported', async () => {
   mockAll.mockResolvedValue([]);
   const renderer = await render();
-  expect(textOf(renderer.toJSON())).toContain('No digests imported yet');
+  expect(textOf(renderer.toJSON())).toContain('No digests yet');
 });
 
 test('on open it reads the live collection automatically, then lists it', async () => {
@@ -84,7 +84,7 @@ test('when the live provider is unavailable it still renders for a backup import
   mockImportBackup.mockResolvedValue(1);
 
   const renderer = await render();
-  expect(textOf(renderer.toJSON())).toContain('No digests imported yet');
+  expect(textOf(renderer.toJSON())).toContain('No digests yet');
 
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-import'}).props.onPress();
@@ -118,7 +118,7 @@ test('lists imported digests grouped by category with provenance', async () => {
   expect(content).toContain('Notes (1)');
   expect(content).toContain('a highlighted passage');
   expect(content).toContain('Book · p.17');
-  expect(content).toContain('(handwritten)');
+  expect(content).toContain('handwritten');
   expect(content).toContain('a captured note');
   expect(content).toContain('Ideas');
 });
@@ -141,7 +141,7 @@ test('import shows progress, pulls a backup, then reloads the list', async () =>
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-import'}).props.onPress();
   });
-  expect(textOf(renderer.toJSON())).toContain('Importing...');
+  expect(textOf(renderer.toJSON())).toContain('Working...');
 
   await act(async () => {
     finishImport(1);
@@ -164,7 +164,7 @@ test('cancelling the backup picker imports nothing', async () => {
   });
 
   expect(mockImportBackup).not.toHaveBeenCalled();
-  expect(textOf(renderer.toJSON())).not.toContain('Importing...');
+  expect(textOf(renderer.toJSON())).not.toContain('Working...');
 });
 
 test('searching shows ranked matches and hides the browse list', async () => {
@@ -211,7 +211,7 @@ test('tapping a digest opens its detail, then its related panel, then back', asy
 
   const renderer = await render();
   await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-row-1'}).props.onPress();
+    renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onPress();
   });
   expect(textOf(renderer.toJSON())).toContain('See related digests');
 
@@ -239,8 +239,10 @@ test('tapping a digest opens its detail, then its related panel, then back', asy
   expect(textOf(renderer.toJSON())).toContain('See related digests');
 });
 
-test('the map opens a theme, which opens a digest detail', async () => {
-  mockAll.mockResolvedValue([]);
+test('themes fill the rail; selecting one shows its members, and so does the map', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable'}),
+  ]);
   mockMap.mockResolvedValue([
     {
       cluster: {
@@ -256,39 +258,65 @@ test('the map opens a theme, which opens a digest detail', async () => {
   ]);
 
   const renderer = await render();
+  // A cluster with no label falls back to "Theme" in the rail.
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-nav-theme-0'}).props.onPress();
+  });
+  // The right pane shows the theme's summary and its members.
+  expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
+
+  // The map opens the same theme into the right pane.
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-map-toggle'}).props.onPress();
   });
-  // A cluster with no label falls back to "Theme", on the map and in its view.
   expect(textOf(renderer.toJSON())).toContain('Theme');
-
   await act(async () => {
-    renderer.root
-      .findByProps({testID: 'superdigest-cluster-0'})
-      .props.onPress();
+    renderer.root.findByProps({testID: 'superdigest-cluster-0'}).props.onPress();
   });
-  // Cluster view shows the theme summary and its members.
   expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
 
   await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-row-1'}).props.onPress();
+    renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onPress();
   });
   expect(textOf(renderer.toJSON())).toContain('See related digests');
 
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-detail-back'}).props.onPress();
   });
-  // Back from detail returns to the cluster view.
+  // Back from detail returns to the theme in the right pane.
   expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
+});
+
+test('selecting All from the rail returns to the grouped browse list', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'a plain note', type: 'NOTE'}),
+  ]);
+  mockMap.mockResolvedValue([
+    {
+      cluster: {
+        label: 'Focus',
+        keywords: ['deep'],
+        summary: 'a theme summary',
+        members: [makeDigest({id: '2', text: 'theme member only'})],
+      },
+      x: 0.5,
+      y: 0.5,
+      radius: 0.1,
+    },
+  ]);
+
+  const renderer = await render();
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-nav-theme-0'}).props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('theme member only');
 
   await act(async () => {
-    renderer.root
-      .findByProps({testID: 'superdigest-cluster-back'})
-      .props.onPress();
+    renderer.root.findByProps({testID: 'superdigest-nav-all'}).props.onPress();
   });
-  expect(
-    renderer.root.findAllByProps({testID: 'superdigest-map-toggle'}),
-  ).not.toHaveLength(0);
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('Notes (1)');
+  expect(content).toContain('a plain note');
 });
 
 test('clearing the query returns to the browse list', async () => {

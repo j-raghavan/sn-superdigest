@@ -57,9 +57,7 @@ test('draws a node per theme and opens one on tap', async () => {
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-cluster-0'}).props.onPress();
   });
-  expect(onOpenCluster).toHaveBeenCalledWith(
-    expect.objectContaining({label: 'deep work'}),
-  );
+  expect(onOpenCluster).toHaveBeenCalledWith(0);
 });
 
 test('spreads the nodes across the measured canvas on layout', async () => {

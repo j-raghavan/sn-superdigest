@@ -2,6 +2,7 @@ import React from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Digest} from '../native/engine';
 import {sourceLabel} from '../domain/relations';
+import {COLORS, RADIUS, SPACE} from './theme';
 
 // One digest in full: its excerpt, the user's annotations, where it came from
 // (with a jump back to the source), and a way into its related digests.
@@ -34,45 +35,63 @@ export default function DigestDetail({
         </Text>
 
         <Text style={styles.sectionLabel}>Source</Text>
-        <Pressable
-          testID="superdigest-open-source"
-          onPress={() => onOpenSource(digest)}>
-          <Text style={styles.link}>Open {sourceLabel(digest)}</Text>
-        </Pressable>
+        <Text style={styles.sectionBody}>{sourceLabel(digest)}</Text>
 
-        <Pressable
-          testID="superdigest-see-related"
-          onPress={() => onRelated(digest)}>
-          <Text style={styles.link}>See related digests</Text>
-        </Pressable>
+        <View style={styles.buttons}>
+          <Pressable
+            testID="superdigest-open-source"
+            style={styles.button}
+            onPress={() => onOpenSource(digest)}>
+            <Text style={styles.buttonText}>Open source</Text>
+          </Pressable>
+          <Pressable
+            testID="superdigest-see-related"
+            style={[styles.button, styles.buttonPrimary]}
+            onPress={() => onRelated(digest)}>
+            <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
+              See related digests
+            </Text>
+          </Pressable>
+        </View>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#ffffff'},
+  root: {flex: 1, backgroundColor: COLORS.paper},
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 16,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#000000',
+    borderBottomColor: COLORS.line,
   },
-  title: {fontSize: 18, fontWeight: '700', color: '#000000'},
-  action: {fontSize: 16, color: '#000000'},
-  body: {flex: 1, paddingHorizontal: 24, paddingTop: 16},
-  excerpt: {fontSize: 18, color: '#000000', lineHeight: 26},
+  title: {fontSize: 22, fontWeight: '700', color: COLORS.ink},
+  action: {fontSize: 17, color: COLORS.ink},
+  body: {flex: 1, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg},
+  excerpt: {fontSize: 22, color: COLORS.ink, lineHeight: 32},
   sectionLabel: {
-    marginTop: 20,
-    fontSize: 12,
+    marginTop: SPACE.xl,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#000000',
+    color: COLORS.muted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
-  sectionBody: {marginTop: 6, fontSize: 15, color: '#333333'},
-  link: {marginTop: 16, fontSize: 15, color: '#000000', fontWeight: '600'},
+  sectionBody: {marginTop: SPACE.sm, fontSize: 17, color: COLORS.ink, lineHeight: 24},
+  buttons: {flexDirection: 'row', marginTop: SPACE.xl, marginBottom: SPACE.xl},
+  button: {
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+    marginRight: SPACE.md,
+  },
+  buttonPrimary: {backgroundColor: COLORS.ink},
+  buttonText: {fontSize: 16, fontWeight: '600', color: COLORS.ink},
+  buttonPrimaryText: {color: COLORS.paper},
 });

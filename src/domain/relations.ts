@@ -24,3 +24,17 @@ export function sourceLabel(digest: Digest): string {
   const {documentName, page} = digest.provenance;
   return page ? `${documentName} · p.${page}` : documentName;
 }
+
+const MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/** A short, stable date for a digest's timestamp (epoch ms); empty when unset. */
+export function shortDate(ms: number): string {
+  if (!ms) {
+    return '';
+  }
+  const date = new Date(ms);
+  return `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}`;
+}

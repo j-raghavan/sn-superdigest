@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   Pressable,
   ScrollView,
@@ -10,29 +10,37 @@ import {
 import {PluginManager} from 'sn-plugin-lib';
 import {Cluster, Digest, SearchResult, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
-import {sourceLabel} from '../domain/relations';
 import {openSource, pickBackup} from '../native/host';
+import NavigationRail, {RailItem} from './NavigationRail';
+import DigestCard from './DigestCard';
 import RelatedPanel from './RelatedPanel';
 import KnowledgeMap from './KnowledgeMap';
 import DigestDetail from './DigestDetail';
+import {COLORS, SPACE} from './theme';
 
-// The home screen ties the plugin together: browse digests by category or search
-// them, open the knowledge map of themes, drill into a theme, open a digest in
-// full, and walk its related digests. On open it reads the live Digest
-// collection from the device automatically, so it is always current; Import is
-// the fallback that pulls a Digest backup when the live provider is unavailable.
+const ALL = 'all';
+
+// The home screen is a two-pane browser, like the Digest app but one level up:
+// the left rail is the themes SuperDigest discovered (not manual folders), and
+// the right pane shows the digests for the selected theme as cards. On open it
+// reads the live Digest collection automatically; Import is the fallback when
+// the live provider is unavailable. Search, the theme map, and a digest's
+// related digests sit on top.
 export default function HomeScreen(): React.JSX.Element {
   const [digests, setDigests] = useState<Digest[]>([]);
+  const [themes, setThemes] = useState<Cluster[]>([]);
+  const [selected, setSelected] = useState<string>(ALL);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [onMap, setOnMap] = useState(false);
-  const [cluster, setCluster] = useState<Cluster | null>(null);
   const [detail, setDetail] = useState<Digest | null>(null);
   const [related, setRelated] = useState<Digest | null>(null);
 
   const load = useCallback(async () => {
-    setDigests(await engine.all());
+    const [all, nodes] = await Promise.all([engine.all(), engine.map()]);
+    setDigests(all);
+    setThemes(nodes.map(node => node.cluster));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -75,9 +83,35 @@ export default function HomeScreen(): React.JSX.Element {
     setResults(await engine.search(text));
   }, []);
 
+  const onSelectRail = useCallback((key: string) => {
+    setSelected(key);
+    setQuery('');
+    setResults([]);
+    setOnMap(false);
+  }, []);
+
+  const onOpenTheme = useCallback((index: number) => {
+    setSelected(`theme-${index}`);
+    setOnMap(false);
+  }, []);
+
   const onOpenSource = useCallback((digest: Digest) => {
     openSource(digest);
   }, []);
+
+  const themeItems: RailItem[] = useMemo(
+    () =>
+      themes.map((theme, index) => ({
+        key: `theme-${index}`,
+        label: theme.label || 'Theme',
+        count: theme.members.length,
+      })),
+    [themes],
+  );
+  const activeTheme = useMemo<Cluster | undefined>(() => {
+    const match = /^theme-(\d+)$/.exec(selected);
+    return match ? themes[Number(match[1])] : undefined;
+  }, [selected, themes]);
 
   if (related) {
     return (
@@ -98,20 +132,11 @@ export default function HomeScreen(): React.JSX.Element {
       />
     );
   }
-  if (cluster) {
-    return (
-      <ClusterView
-        cluster={cluster}
-        onBack={() => setCluster(null)}
-        onSelect={setDetail}
-      />
-    );
-  }
 
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Text style={styles.title}>SuperDigest</Text>
+        <Text style={styles.brand}>SuperDigest</Text>
         <View style={styles.actions}>
           <Pressable
             testID="superdigest-map-toggle"
@@ -122,7 +147,7 @@ export default function HomeScreen(): React.JSX.Element {
             testID="superdigest-import"
             onPress={onImport}
             disabled={busy}>
-            <Text style={styles.action}>{busy ? 'Importing...' : 'Import'}</Text>
+            <Text style={styles.action}>{busy ? 'Working...' : 'Import'}</Text>
           </Pressable>
           <Pressable testID="superdigest-close" onPress={close}>
             <Text style={styles.action}>Close</Text>
@@ -131,66 +156,113 @@ export default function HomeScreen(): React.JSX.Element {
       </View>
 
       {onMap ? (
-        <KnowledgeMap onOpenCluster={setCluster} />
+        <KnowledgeMap onOpenCluster={onOpenTheme} />
       ) : (
-        <>
-          <TextInput
-            testID="superdigest-search"
-            style={styles.search}
-            placeholder="Search digests"
-            value={query}
-            onChangeText={onSearch}
+        <View style={styles.panes}>
+          <NavigationRail
+            allItem={{key: ALL, label: 'All', count: digests.length}}
+            themes={themeItems}
+            selectedKey={selected}
+            onSelect={onSelectRail}
           />
-          <Body
-            digests={digests}
-            query={query}
-            results={results}
-            onSelect={setDetail}
-          />
-        </>
+          <View style={styles.pane}>
+            <PaneHeader
+              title={activeTheme ? activeTheme.label || 'Theme' : 'All digests'}
+              summary={activeTheme ? activeTheme.summary : ''}
+            />
+            <TextInput
+              testID="superdigest-search"
+              style={styles.search}
+              placeholder="Search digests"
+              placeholderTextColor={COLORS.muted}
+              value={query}
+              onChangeText={onSearch}
+            />
+            <Content
+              digests={digests}
+              theme={activeTheme}
+              query={query}
+              results={results}
+              onOpen={setDetail}
+            />
+          </View>
+        </View>
       )}
     </View>
   );
 }
 
-function Body({
+function PaneHeader({
+  title,
+  summary,
+}: {
+  title: string;
+  summary: string;
+}): React.JSX.Element {
+  return (
+    <View style={styles.paneHeader}>
+      <Text style={styles.paneTitle} numberOfLines={1}>
+        {title}
+      </Text>
+      {summary !== '' ? (
+        <Text style={styles.paneSummary} numberOfLines={2}>
+          {summary}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function Content({
   digests,
+  theme,
   query,
   results,
-  onSelect,
+  onOpen,
 }: {
   digests: Digest[];
+  theme: Cluster | undefined;
   query: string;
   results: SearchResult[];
-  onSelect: (digest: Digest) => void;
+  onOpen: (digest: Digest) => void;
 }): React.JSX.Element {
   if (query.trim() !== '') {
     if (results.length === 0) {
-      return (
-        <View style={styles.body}>
-          <Text style={styles.empty}>No matches</Text>
-        </View>
-      );
+      return <Message text="No matches" />;
     }
     return (
       <ScrollView testID="superdigest-results" style={styles.list}>
-        {results.map(result => (
-          <DigestRow
-            key={result.digest.id}
-            digest={result.digest}
-            onSelect={onSelect}
-          />
-        ))}
+        <View style={styles.listInner}>
+          {results.map(result => (
+            <DigestCard
+              key={result.digest.id}
+              digest={result.digest}
+              onOpen={onOpen}
+            />
+          ))}
+        </View>
+      </ScrollView>
+    );
+  }
+
+  if (theme) {
+    return (
+      <ScrollView testID="superdigest-list" style={styles.list}>
+        <View style={styles.listInner}>
+          {theme.members.map(digest => (
+            <DigestCard key={digest.id} digest={digest} onOpen={onOpen} />
+          ))}
+        </View>
       </ScrollView>
     );
   }
 
   if (digests.length === 0) {
     return (
-      <View style={styles.body}>
-        <Text style={styles.empty}>No digests imported yet</Text>
-        <Text style={styles.hint}>
-          Import a Digest backup to browse, search and connect your digests.
+      <View style={styles.empty}>
+        <Text style={styles.emptyTitle}>No digests yet</Text>
+        <Text style={styles.emptyHint}>
+          Open the plugin with digests on your device, or import a backup.
         </Text>
       </View>
     );
@@ -198,69 +270,27 @@ function Body({
 
   return (
     <ScrollView testID="superdigest-list" style={styles.list}>
-      {groupByCategory(digests).map(group => (
-        <View key={group.category} style={styles.group}>
-          <Text style={styles.groupLabel}>
-            {group.label} ({group.digests.length})
-          </Text>
-          {group.digests.map(digest => (
-            <DigestRow key={digest.id} digest={digest} onSelect={onSelect} />
-          ))}
-        </View>
-      ))}
+      <View style={styles.listInner}>
+        {groupByCategory(digests).map(group => (
+          <View key={group.category} style={styles.group}>
+            <Text style={styles.groupLabel}>
+              {group.label} ({group.digests.length})
+            </Text>
+            {group.digests.map(digest => (
+              <DigestCard key={digest.id} digest={digest} onOpen={onOpen} />
+            ))}
+          </View>
+        ))}
+      </View>
     </ScrollView>
   );
 }
 
-function ClusterView({
-  cluster,
-  onBack,
-  onSelect,
-}: {
-  cluster: Cluster;
-  onBack: () => void;
-  onSelect: (digest: Digest) => void;
-}): React.JSX.Element {
+function Message({text}: {text: string}): React.JSX.Element {
   return (
-    <View style={styles.root}>
-      <View style={styles.header}>
-        <Text style={styles.title} numberOfLines={1}>
-          {cluster.label || 'Theme'}
-        </Text>
-        <Pressable testID="superdigest-cluster-back" onPress={onBack}>
-          <Text style={styles.action}>Back</Text>
-        </Pressable>
-      </View>
-      <ScrollView testID="superdigest-cluster-list" style={styles.list}>
-        <Text style={styles.clusterSummary}>{cluster.summary}</Text>
-        {cluster.members.map(digest => (
-          <DigestRow key={digest.id} digest={digest} onSelect={onSelect} />
-        ))}
-      </ScrollView>
+    <View style={styles.empty}>
+      <Text style={styles.emptyTitle}>{text}</Text>
     </View>
-  );
-}
-
-function DigestRow({
-  digest,
-  onSelect,
-}: {
-  digest: Digest;
-  onSelect: (digest: Digest) => void;
-}): React.JSX.Element {
-  return (
-    <Pressable
-      testID={`superdigest-row-${digest.id}`}
-      style={styles.row}
-      onPress={() => onSelect(digest)}>
-      <Text style={styles.rowText} numberOfLines={3}>
-        {digest.text}
-      </Text>
-      <Text style={styles.rowSource}>
-        {sourceLabel(digest)}
-        {digest.hasHandwriting ? '  (handwritten)' : ''}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -269,55 +299,57 @@ function close(): void {
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#ffffff'},
+  root: {flex: 1, backgroundColor: COLORS.paper},
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 16,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#000000',
+    borderBottomColor: COLORS.line,
   },
-  title: {flex: 1, fontSize: 22, fontWeight: '700', color: '#000000'},
+  brand: {fontSize: 24, fontWeight: '700', color: COLORS.ink},
   actions: {flexDirection: 'row'},
-  action: {fontSize: 16, color: '#000000', marginLeft: 24},
-  search: {
-    marginHorizontal: 24,
-    marginTop: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: '#000000',
-    fontSize: 16,
-    color: '#000000',
+  action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
+  panes: {flex: 1, flexDirection: 'row'},
+  pane: {flex: 1},
+  paneHeader: {
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.lg,
+    paddingBottom: SPACE.sm,
   },
-  body: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32},
-  empty: {fontSize: 18, fontWeight: '600', color: '#000000'},
-  hint: {marginTop: 8, fontSize: 14, color: '#555555', textAlign: 'center'},
+  paneTitle: {fontSize: 22, fontWeight: '700', color: COLORS.ink},
+  paneSummary: {marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted},
+  search: {
+    marginHorizontal: SPACE.lg,
+    marginBottom: SPACE.md,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: 8,
+    fontSize: 17,
+    color: COLORS.ink,
+  },
   list: {flex: 1},
-  group: {paddingHorizontal: 24, paddingTop: 16},
+  listInner: {paddingHorizontal: SPACE.lg, paddingBottom: SPACE.xl},
+  group: {marginBottom: SPACE.sm},
   groupLabel: {
+    marginTop: SPACE.sm,
+    marginBottom: SPACE.sm,
     fontSize: 13,
     fontWeight: '700',
-    color: '#000000',
+    color: COLORS.muted,
     textTransform: 'uppercase',
     letterSpacing: 1,
-    marginBottom: 8,
   },
-  clusterSummary: {
-    paddingHorizontal: 24,
-    paddingTop: 16,
-    paddingBottom: 8,
+  empty: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
+  emptyTitle: {fontSize: 20, fontWeight: '600', color: COLORS.ink},
+  emptyHint: {
+    marginTop: SPACE.sm,
     fontSize: 15,
-    color: '#333333',
+    color: COLORS.muted,
+    textAlign: 'center',
   },
-  row: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#dddddd',
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-  },
-  rowText: {fontSize: 16, color: '#000000'},
-  rowSource: {marginTop: 4, fontSize: 12, color: '#555555'},
 });

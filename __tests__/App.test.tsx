@@ -10,6 +10,8 @@ jest.mock('sn-plugin-lib', () => ({
 jest.mock('../src/native/engine', () => ({
   engine: {
     all: jest.fn().mockResolvedValue([]),
+    refresh: jest.fn().mockResolvedValue(0),
+    map: jest.fn().mockResolvedValue([]),
     importBackup: jest.fn().mockResolvedValue(0),
     search: jest.fn().mockResolvedValue([]),
   },
@@ -27,8 +29,8 @@ test('renders the home screen title and empty state', async () => {
   });
   const content = textOf(renderer!.toJSON());
   expect(content).toContain('SuperDigest');
-  expect(content).toContain('No digests imported yet');
-  expect(content).toContain('Import a Digest backup');
+  expect(content).toContain('No digests yet');
+  expect(content).toContain('import a backup');
 });
 
 test('the close button closes the plugin view', async () => {

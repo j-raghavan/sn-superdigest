@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Digest, Neighbour, engine} from '../native/engine';
 import {relationReasons, sourceLabel} from '../domain/relations';
+import {COLORS, RADIUS, SPACE} from './theme';
 
 // Shows the digests most related to one the user tapped, each with a short
 // reason it is related (shared terms, same source) and a jump back to its
@@ -106,16 +107,18 @@ function Body({
   }
   return (
     <ScrollView testID="superdigest-related-list" style={styles.list}>
-      {neighbours.map(neighbour => (
-        <NeighbourRow
-          key={neighbour.digest.id}
-          base={digest}
-          neighbour={neighbour}
-          onJump={onJump}
-          onApprove={onApprove}
-          onReject={onReject}
-        />
-      ))}
+      <View style={styles.listInner}>
+        {neighbours.map(neighbour => (
+          <NeighbourRow
+            key={neighbour.digest.id}
+            base={digest}
+            neighbour={neighbour}
+            onJump={onJump}
+            onApprove={onApprove}
+            onReject={onReject}
+          />
+        ))}
+      </View>
     </ScrollView>
   );
 }
@@ -136,8 +139,8 @@ function NeighbourRow({
   const reasons = relationReasons(base, neighbour);
   const id = neighbour.digest.id;
   return (
-    <View style={styles.row}>
-      <Text style={styles.rowText} numberOfLines={3}>
+    <View style={styles.card}>
+      <Text style={styles.cardText} numberOfLines={3}>
         {neighbour.digest.text}
       </Text>
       {reasons.length > 0 ? (
@@ -154,14 +157,16 @@ function NeighbourRow({
         ) : (
           <Pressable
             testID={`superdigest-approve-${id}`}
+            style={[styles.decision, styles.decisionPrimary]}
             onPress={() => onApprove(id)}>
-            <Text style={styles.decision}>Confirm link</Text>
+            <Text style={styles.decisionPrimaryText}>Confirm link</Text>
           </Pressable>
         )}
         <Pressable
           testID={`superdigest-reject-${id}`}
+          style={styles.decision}
           onPress={() => onReject(id)}>
-          <Text style={styles.decision}>Dismiss</Text>
+          <Text style={styles.decisionText}>Dismiss</Text>
         </Pressable>
       </View>
     </View>
@@ -169,31 +174,50 @@ function NeighbourRow({
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: '#ffffff'},
+  root: {flex: 1, backgroundColor: COLORS.paper},
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 16,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#000000',
+    borderBottomColor: COLORS.line,
   },
-  title: {flex: 1, fontSize: 16, fontWeight: '700', color: '#000000'},
-  action: {fontSize: 16, color: '#000000', marginLeft: 24},
-  message: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32},
-  messageText: {fontSize: 16, color: '#555555'},
+  title: {flex: 1, fontSize: 20, fontWeight: '700', color: COLORS.ink},
+  action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
+  message: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
+  messageText: {fontSize: 17, color: COLORS.muted},
   list: {flex: 1},
-  row: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#dddddd',
+  listInner: {paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: SPACE.xl},
+  card: {
+    borderWidth: 1,
+    borderColor: COLORS.hair,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+    marginBottom: SPACE.md,
   },
-  rowText: {fontSize: 16, color: '#000000'},
-  reason: {marginTop: 4, fontSize: 12, color: '#555555'},
-  jump: {marginTop: 6, fontSize: 13, color: '#000000', fontWeight: '600'},
-  decisions: {flexDirection: 'row', marginTop: 8},
-  decision: {fontSize: 13, color: '#000000', marginRight: 24},
-  confirmed: {fontSize: 13, color: '#555555', marginRight: 24, fontWeight: '600'},
+  cardText: {fontSize: 19, lineHeight: 26, color: COLORS.ink},
+  reason: {marginTop: SPACE.sm, fontSize: 15, color: COLORS.muted},
+  jump: {marginTop: SPACE.sm, fontSize: 15, color: COLORS.ink, fontWeight: '600'},
+  decisions: {flexDirection: 'row', marginTop: SPACE.md},
+  decision: {
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    marginRight: SPACE.md,
+  },
+  decisionPrimary: {backgroundColor: COLORS.ink},
+  decisionText: {fontSize: 15, color: COLORS.ink},
+  decisionPrimaryText: {fontSize: 15, color: COLORS.paper, fontWeight: '600'},
+  confirmed: {
+    fontSize: 15,
+    color: COLORS.muted,
+    fontWeight: '600',
+    marginRight: SPACE.lg,
+    alignSelf: 'center',
+  },
 });

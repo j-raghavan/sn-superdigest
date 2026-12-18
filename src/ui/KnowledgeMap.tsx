@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {Cluster, MapNode, engine} from '../native/engine';
+import {MapNode, engine} from '../native/engine';
 
 // Node diameter is scaled from the engine's 0..1 radius into a pixel range that
 // stays readable and tappable on the device, independent of the canvas size.
@@ -24,7 +24,7 @@ type Size = {width: number; height: number};
 export default function KnowledgeMap({
   onOpenCluster,
 }: {
-  onOpenCluster: (cluster: Cluster) => void;
+  onOpenCluster: (index: number) => void;
 }): React.JSX.Element {
   const [nodes, setNodes] = useState<MapNode[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,7 +89,7 @@ function Node({
   index: number;
   node: MapNode;
   size: Size;
-  onOpenCluster: (cluster: Cluster) => void;
+  onOpenCluster: (index: number) => void;
 }): React.JSX.Element {
   const diameter = Math.min(
     Math.max(node.radius * DIAMETER_SCALE, MIN_DIAMETER),
@@ -98,7 +98,7 @@ function Node({
   return (
     <Pressable
       testID={`superdigest-cluster-${index}`}
-      onPress={() => onOpenCluster(node.cluster)}
+      onPress={() => onOpenCluster(index)}
       style={[
         styles.node,
         {

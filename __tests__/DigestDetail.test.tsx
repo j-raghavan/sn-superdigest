@@ -31,7 +31,8 @@ test('shows the excerpt, annotations and source', async () => {
   const content = textOf((await render({digest})).toJSON());
   expect(content).toContain('deep work is valuable');
   expect(content).toContain('my note');
-  expect(content).toContain('Open Book · p.17');
+  expect(content).toContain('Book · p.17');
+  expect(content).toContain('Open source');
   expect(content).toContain('See related digests');
 });
 

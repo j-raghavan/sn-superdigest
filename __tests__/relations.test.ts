@@ -1,4 +1,4 @@
-import {relationReasons, sourceLabel} from '../src/domain/relations';
+import {relationReasons, shortDate, sourceLabel} from '../src/domain/relations';
 import type {Neighbour} from '../src/native/engine';
 import {makeDigest} from './helpers/render';
 
@@ -47,4 +47,10 @@ test('sourceLabel includes the page when present', () => {
     'Book · p.17',
   );
   expect(sourceLabel(makeDigest({id: '2', documentName: 'Book'}))).toBe('Book');
+});
+
+test('shortDate formats a timestamp and blanks an unset one', () => {
+  // 2026-11-09T12:00:00Z
+  expect(shortDate(Date.UTC(2026, 10, 9, 12))).toBe('Nov 9, 2026');
+  expect(shortDate(0)).toBe('');
 });
