@@ -1,26 +1,29 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {LayoutChangeEvent, Pressable, StyleSheet, Text, View} from 'react-native';
 import {Cluster, Digest, Neighbour, engine} from '../native/engine';
-import {LayoutNode, Point, layoutTree} from '../domain/treeLayout';
+import {Point, SizedNode, layoutTree} from '../domain/treeLayout';
 import {COLORS, RADIUS, SPACE} from './theme';
 
-// The knowledge map as a node-link tree that grows as you explore it. The root
-// fans out to the themes; expanding a theme grows its digests; expanding a digest
-// grows the digests most related to it, so the tree walks the real similarity
-// graph. It lives in the bottom of the left pane and expands to full screen for
-// room. The whole tree is scaled to fit the pane (no scrolling, so the root is
-// always in view to collapse back from), the way sn-mindmap fits its map.
-// e-ink friendly: no animation, it just redraws to fit each tap.
+// The knowledge map as a focus+context (fisheye) node-link tree. You tap to
+// explore: the node you focus and its children (the frontier you are reading)
+// render large; the levels above shrink, fade and shorten into a trail, so the
+// branching shape is kept but the lowest level is what you can actually read.
+// The view auto-zooms onto that frontier. Tapping a shrunken ancestor re-focuses
+// there, which is how you navigate back out. e-ink friendly: no animation.
 const MAX_DEPTH = 4;
-const NODE_WIDTH = 150;
-const NODE_HEIGHT = 54;
-const EDGE = 2;
+const RELATED = 6;
 const VIEWPORT_PADDING = 12;
+const EDGE = 2;
+const ROOT = 'root';
 
-type NodeMeta =
-  | {kind: 'root'; label: string}
-  | {kind: 'theme'; label: string; themeIndex: number}
-  | {kind: 'digest'; label: string; digest: Digest};
+type Kind = 'root' | 'theme' | 'digest';
+type TNode =
+  | {id: string; kind: 'root'; label: string; children: TNode[]}
+  | {id: string; kind: 'theme'; label: string; themeIndex: number; children: TNode[]}
+  | {id: string; kind: 'digest'; label: string; digest: Digest; children: TNode[]};
+
+type Tier = 'frontier' | 'focus' | 'trail' | 'dim';
+type Box = {w: number; h: number; font: number; lines: number; opacity: number};
 
 export default function KnowledgeTree({
   themes,
@@ -35,6 +38,7 @@ export default function KnowledgeTree({
 }): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [related, setRelated] = useState<Record<string, Neighbour[]>>({});
+  const [focusId, setFocusId] = useState<string>(ROOT);
   const [viewport, setViewport] = useState<{w: number; h: number}>({w: 0, h: 0});
 
   const onSurfaceLayout = useCallback((event: LayoutChangeEvent) => {
@@ -44,58 +48,32 @@ export default function KnowledgeTree({
     );
   }, []);
 
-  const onReset = useCallback(() => setExpanded(new Set()), []);
-
-  const toggle = useCallback((id: string) => {
-    setExpanded(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
+  const onReset = useCallback(() => {
+    setExpanded(new Set());
+    setFocusId(ROOT);
   }, []);
 
-  const onTheme = useCallback(
-    (index: number, id: string) => {
-      onSelectTheme(index);
-      toggle(id);
-    },
-    [onSelectTheme, toggle],
-  );
-
-  const onDigest = useCallback(
-    async (digest: Digest, id: string) => {
-      // Expand straight away so the tap feels immediate; the related digests
-      // fill in when they load (until then this branch has no children yet).
-      toggle(id);
-      if (related[digest.id] === undefined) {
-        const found = await engine.related(digest);
-        setRelated(prev => ({...prev, [digest.id]: found}));
+  const onNodePress = useCallback(
+    async (node: TNode) => {
+      if (node.kind === 'theme') {
+        onSelectTheme(node.themeIndex);
+      }
+      setFocusId(node.id);
+      setExpanded(prev => (prev.has(node.id) ? prev : new Set(prev).add(node.id)));
+      if (node.kind === 'digest' && related[node.digest.id] === undefined) {
+        const found = await engine.related(node.digest);
+        setRelated(prev => ({...prev, [node.digest.id]: found}));
       }
     },
-    [related, toggle],
+    [onSelectTheme, related],
   );
 
-  const {root, meta} = useMemo(
-    () => buildTree(themes, expanded, related),
-    [themes, expanded, related],
+  const model = useMemo(
+    () => buildModel(themes, expanded, related, focusId),
+    [themes, expanded, related, focusId],
   );
-  const {positions, width, height} = layoutTree(root);
-  const edges = useMemo(() => collectEdges(root), [root]);
-
-  // Scale the whole tree to fit the measured pane (never magnify past 1:1), so
-  // it is always fully in view instead of overflowing and needing a scroll.
-  const fitScale = useMemo(() => {
-    if (viewport.w <= 0 || viewport.h <= 0) {
-      return 1;
-    }
-    const innerW = Math.max(1, viewport.w - 2 * VIEWPORT_PADDING);
-    const innerH = Math.max(1, viewport.h - 2 * VIEWPORT_PADDING);
-    return Math.min(1, innerW / Math.max(1, width), innerH / Math.max(1, height));
-  }, [viewport, width, height]);
+  const {positions, width, height} = layoutTree(model.sized);
+  const zoom = useZoom(viewport, positions, model, width, height);
 
   return (
     <View style={fullScreen ? styles.full : styles.panel} testID="superdigest-tree">
@@ -112,25 +90,27 @@ export default function KnowledgeTree({
           </Pressable>
         </View>
       </View>
-      <View
-        style={styles.surface}
-        testID="superdigest-tree-surface"
-        onLayout={onSurfaceLayout}>
+      <View style={styles.surface} testID="superdigest-tree-surface" onLayout={onSurfaceLayout}>
         <View
           testID="superdigest-tree-canvas"
-          style={[styles.canvas, {width, height, transform: [{scale: fitScale}]}]}>
-          {edges.map(([from, to]) => (
-            <Elbow key={`${from}>${to}`} from={positions[from]} to={positions[to]} />
+          style={[
+            styles.canvas,
+            {width, height, left: zoom.left, top: zoom.top, transform: [{scale: zoom.scale}]},
+          ]}>
+          {model.edges.map(([from, to]) => (
+            <Elbow
+              key={`${from}>${to}`}
+              from={edgeStart(positions[from], model.boxes[from])}
+              to={edgeEnd(positions[to], model.boxes[to])}
+            />
           ))}
-          {Object.keys(positions).map(id => (
-            <Node
-              key={id}
-              id={id}
-              point={positions[id]}
-              meta={meta[id]}
-              expanded={expanded.has(id)}
-              onTheme={onTheme}
-              onDigest={onDigest}
+          {model.nodes.map(node => (
+            <NodeView
+              key={node.id}
+              node={node}
+              point={positions[node.id]}
+              box={model.boxes[node.id]}
+              onPress={onNodePress}
             />
           ))}
         </View>
@@ -139,41 +119,159 @@ export default function KnowledgeTree({
   );
 }
 
-function buildTree(
+// Auto-zoom: scale and position the stage so the focused node and its children
+// (the frontier) sit centred in the pane, never magnified past 1:1. Off-frontier
+// levels fall outside and are clipped, leaving a readable lowest level.
+function useZoom(
+  viewport: {w: number; h: number},
+  positions: Record<string, Point>,
+  model: Model,
+  width: number,
+  height: number,
+): {scale: number; left: number; top: number} {
+  return useMemo(() => {
+    if (viewport.w <= 0 || viewport.h <= 0) {
+      return {scale: 1, left: 0, top: 0};
+    }
+    const focusBox = boundingBox(model.focusRegion, positions, model.boxes);
+    const innerW = Math.max(1, viewport.w - 2 * VIEWPORT_PADDING);
+    const innerH = Math.max(1, viewport.h - 2 * VIEWPORT_PADDING);
+    const scale = Math.min(1, innerW / Math.max(1, focusBox.w), innerH / Math.max(1, focusBox.h));
+    const left = viewport.w / 2 - (1 - scale) * (width / 2) - scale * focusBox.cx;
+    const top = viewport.h / 2 - (1 - scale) * (height / 2) - scale * focusBox.cy;
+    return {scale, left, top};
+  }, [viewport, positions, model, width, height]);
+}
+
+type Model = {
+  sized: SizedNode;
+  nodes: TNode[];
+  boxes: Record<string, Box>;
+  edges: Array<[string, string]>;
+  focusRegion: string[];
+};
+
+function buildModel(
   themes: Cluster[],
   expanded: Set<string>,
   related: Record<string, Neighbour[]>,
-): {root: LayoutNode; meta: Record<string, NodeMeta>} {
-  const meta: Record<string, NodeMeta> = {root: {kind: 'root', label: 'All'}};
+  focusId: string,
+): Model {
+  const root = buildStructure(themes, expanded, related);
 
-  const digestNode = (id: string, digest: Digest, depth: number): LayoutNode => {
-    meta[id] = {kind: 'digest', label: digest.text, digest};
+  const nodes: TNode[] = [];
+  const parentOf: Record<string, string> = {};
+  const depthOf: Record<string, number> = {};
+  const childIdsOf: Record<string, string[]> = {};
+  const walk = (node: TNode, parent: string | null, depth: number) => {
+    nodes.push(node);
+    depthOf[node.id] = depth;
+    childIdsOf[node.id] = node.children.map(child => child.id);
+    if (parent !== null) {
+      parentOf[node.id] = parent;
+    }
+    node.children.forEach(child => walk(child, node.id, depth + 1));
+  };
+  walk(root, null, 0);
+
+  const ancestors = ancestorsOf(focusId, parentOf);
+  const focusChildren = new Set(childIdsOf[focusId] ?? []);
+  const focusDepth = depthOf[focusId] ?? 0;
+
+  const boxes: Record<string, Box> = {};
+  for (const node of nodes) {
+    const tier = tierOf(node.id, focusId, focusChildren, ancestors);
+    boxes[node.id] = boxFor(tier, focusDepth - depthOf[node.id]);
+  }
+
+  const sized = toSized(root, boxes);
+  const edges = collectEdges(root);
+  const focusRegion = [focusId, ...(childIdsOf[focusId] ?? [])];
+  return {sized, nodes, boxes, edges, focusRegion};
+}
+
+function buildStructure(
+  themes: Cluster[],
+  expanded: Set<string>,
+  related: Record<string, Neighbour[]>,
+): TNode {
+  const digestNode = (id: string, digest: Digest, depth: number): TNode => {
     const grow = expanded.has(id) && depth < MAX_DEPTH;
     const children = grow
-      ? (related[digest.id] ?? []).map(neighbour =>
-          digestNode(`${id}/d${neighbour.digest.id}`, neighbour.digest, depth + 1),
-        )
+      ? (related[digest.id] ?? [])
+          .slice(0, RELATED)
+          .map(n => digestNode(`${id}/d${n.digest.id}`, n.digest, depth + 1))
       : [];
-    return {id, children};
+    return {id, kind: 'digest', label: digest.text, digest, children};
   };
-
-  const root: LayoutNode = {
-    id: 'root',
+  return {
+    id: ROOT,
+    kind: 'root',
+    label: 'SuperDigest',
     children: themes.map((theme, index) => {
       const id = `t${index}`;
-      meta[id] = {kind: 'theme', label: theme.label || 'Theme', themeIndex: index};
       const children = expanded.has(id)
         ? theme.members.map(member => digestNode(`${id}/d${member.id}`, member, 2))
         : [];
-      return {id, children};
+      return {id, kind: 'theme', label: theme.label || 'Theme', themeIndex: index, children};
     }),
   };
-  return {root, meta};
 }
 
-function collectEdges(root: LayoutNode): Array<[string, string]> {
+function ancestorsOf(focusId: string, parentOf: Record<string, string>): Set<string> {
+  const path = new Set<string>([focusId]);
+  let current: string | undefined = parentOf[focusId];
+  while (current !== undefined) {
+    path.add(current);
+    current = parentOf[current];
+  }
+  return path;
+}
+
+function tierOf(
+  id: string,
+  focusId: string,
+  focusChildren: Set<string>,
+  ancestors: Set<string>,
+): Tier {
+  if (focusChildren.has(id)) {
+    return 'frontier';
+  }
+  if (id === focusId) {
+    return 'focus';
+  }
+  if (ancestors.has(id)) {
+    return 'trail';
+  }
+  return 'dim';
+}
+
+function boxFor(tier: Tier, levelsAbove: number): Box {
+  if (tier === 'frontier') {
+    return {w: 210, h: 66, font: 15, lines: 3, opacity: 1};
+  }
+  if (tier === 'focus') {
+    return {w: 150, h: 48, font: 13, lines: 2, opacity: 1};
+  }
+  if (tier === 'trail') {
+    return {w: Math.max(72, 120 - 12 * (levelsAbove - 1)), h: 34, font: 11, lines: 1, opacity: 0.7};
+  }
+  return {w: 86, h: 30, font: 10, lines: 1, opacity: 0.4};
+}
+
+function toSized(node: TNode, boxes: Record<string, Box>): SizedNode {
+  const box = boxes[node.id];
+  return {
+    id: node.id,
+    width: box.w,
+    height: box.h,
+    children: node.children.map(child => toSized(child, boxes)),
+  };
+}
+
+function collectEdges(root: TNode): Array<[string, string]> {
   const edges: Array<[string, string]> = [];
-  const walk = (node: LayoutNode) => {
+  const walk = (node: TNode) => {
     for (const child of node.children) {
       edges.push([node.id, child.id]);
       walk(child);
@@ -183,56 +281,78 @@ function collectEdges(root: LayoutNode): Array<[string, string]> {
   return edges;
 }
 
-function Node({
-  id,
+function boundingBox(
+  ids: string[],
+  positions: Record<string, Point>,
+  boxes: Record<string, Box>,
+): {cx: number; cy: number; w: number; h: number} {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const id of ids) {
+    const point = positions[id];
+    const box = boxes[id];
+    minX = Math.min(minX, point.x - box.w / 2);
+    maxX = Math.max(maxX, point.x + box.w / 2);
+    minY = Math.min(minY, point.y - box.h / 2);
+    maxY = Math.max(maxY, point.y + box.h / 2);
+  }
+  return {cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY};
+}
+
+function edgeStart(point: Point, box: Box): Point {
+  return {x: point.x + box.w / 2, y: point.y};
+}
+
+function edgeEnd(point: Point, box: Box): Point {
+  return {x: point.x - box.w / 2, y: point.y};
+}
+
+function NodeView({
+  node,
   point,
-  meta,
-  expanded,
-  onTheme,
-  onDigest,
+  box,
+  onPress,
 }: {
-  id: string;
+  node: TNode;
   point: Point;
-  meta: NodeMeta;
-  expanded: boolean;
-  onTheme: (index: number, id: string) => void;
-  onDigest: (digest: Digest, id: string) => void;
+  box: Box;
+  onPress: (node: TNode) => void;
 }): React.JSX.Element {
-  const base = [
-    styles.node,
-    {left: point.x - NODE_WIDTH / 2, top: point.y - NODE_HEIGHT / 2},
-  ];
-  if (meta.kind === 'root') {
-    return (
-      <View style={[...base, styles.rootNode]}>
-        <Text style={styles.rootLabel}>SuperDigest</Text>
-      </View>
-    );
-  }
-  if (meta.kind === 'theme') {
-    const {themeIndex} = meta;
-    return (
-      <Pressable
-        testID={`superdigest-tree-${id}`}
-        style={[...base, styles.themeNode, expanded ? styles.nodeOpen : null]}
-        onPress={() => onTheme(themeIndex, id)}>
-        <Text style={styles.themeLabel} numberOfLines={2}>
-          {meta.label}
-        </Text>
-      </Pressable>
-    );
-  }
-  const {digest} = meta;
+  const kindStyle = styleForKind(node.kind);
   return (
     <Pressable
-      testID={`superdigest-tree-${id}`}
-      style={[...base, styles.digestNode, expanded ? styles.nodeOpen : null]}
-      onPress={() => onDigest(digest, id)}>
-      <Text style={styles.digestLabel} numberOfLines={2}>
-        {meta.label}
+      testID={`superdigest-tree-${node.id}`}
+      onPress={() => onPress(node)}
+      style={[
+        styles.node,
+        kindStyle.node,
+        {
+          left: point.x - box.w / 2,
+          top: point.y - box.h / 2,
+          width: box.w,
+          height: box.h,
+          opacity: box.opacity,
+        },
+      ]}>
+      <Text
+        style={[styles.nodeLabel, kindStyle.label, {fontSize: box.font}]}
+        numberOfLines={box.lines}>
+        {node.label}
       </Text>
     </Pressable>
   );
+}
+
+function styleForKind(kind: Kind): {node: object; label: object} {
+  if (kind === 'root') {
+    return {node: styles.rootNode, label: styles.rootLabel};
+  }
+  if (kind === 'theme') {
+    return {node: styles.themeNode, label: styles.themeLabel};
+  }
+  return {node: styles.digestNode, label: styles.digestLabel};
 }
 
 function Elbow({from, to}: {from: Point; to: Point}): React.JSX.Element {
@@ -240,27 +360,16 @@ function Elbow({from, to}: {from: Point; to: Point}): React.JSX.Element {
   return (
     <>
       <View
-        style={[
-          styles.edge,
-          {left: from.x, top: from.y - EDGE / 2, width: midX - from.x, height: EDGE},
-        ]}
+        style={[styles.edge, {left: from.x, top: from.y - EDGE / 2, width: Math.max(0, midX - from.x), height: EDGE}]}
       />
       <View
         style={[
           styles.edge,
-          {
-            left: midX - EDGE / 2,
-            top: Math.min(from.y, to.y),
-            width: EDGE,
-            height: Math.abs(to.y - from.y),
-          },
+          {left: midX - EDGE / 2, top: Math.min(from.y, to.y), width: EDGE, height: Math.abs(to.y - from.y)},
         ]}
       />
       <View
-        style={[
-          styles.edge,
-          {left: midX, top: to.y - EDGE / 2, width: to.x - midX, height: EDGE},
-        ]}
+        style={[styles.edge, {left: midX, top: to.y - EDGE / 2, width: Math.max(0, to.x - midX), height: EDGE}]}
       />
     </>
   );
@@ -268,14 +377,7 @@ function Elbow({from, to}: {from: Point; to: Point}): React.JSX.Element {
 
 const styles = StyleSheet.create({
   panel: {flex: 1, borderTopWidth: 1, borderTopColor: COLORS.line},
-  full: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: COLORS.paper,
-  },
+  full: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: COLORS.paper},
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -283,27 +385,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.md,
     paddingVertical: SPACE.sm,
   },
-  barTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: COLORS.muted,
-  },
+  barTitle: {fontSize: 13, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', color: COLORS.muted},
   barActions: {flexDirection: 'row'},
   barAction: {fontSize: 16, color: COLORS.ink, fontWeight: '600', marginLeft: SPACE.md},
-  surface: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  canvas: {position: 'relative'},
-  edge: {position: 'absolute', backgroundColor: COLORS.ink},
+  surface: {flex: 1, position: 'relative', overflow: 'hidden'},
+  canvas: {position: 'absolute'},
+  edge: {position: 'absolute', backgroundColor: COLORS.muted},
   node: {
     position: 'absolute',
-    width: NODE_WIDTH,
-    height: NODE_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: SPACE.sm,
@@ -312,11 +401,11 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS,
     backgroundColor: COLORS.paper,
   },
-  rootNode: {backgroundColor: COLORS.ink},
-  rootLabel: {fontSize: 14, fontWeight: '700', color: COLORS.paper},
-  themeNode: {},
-  themeLabel: {fontSize: 14, fontWeight: '700', color: COLORS.ink, textAlign: 'center'},
+  nodeLabel: {textAlign: 'center', color: COLORS.ink},
+  rootNode: {backgroundColor: COLORS.ink, borderColor: COLORS.ink},
+  rootLabel: {color: COLORS.paper, fontWeight: '700'},
+  themeNode: {borderColor: COLORS.ink},
+  themeLabel: {fontWeight: '700'},
   digestNode: {borderColor: COLORS.hair},
-  digestLabel: {fontSize: 12, color: COLORS.ink, textAlign: 'center'},
-  nodeOpen: {backgroundColor: COLORS.fill},
+  digestLabel: {},
 });
