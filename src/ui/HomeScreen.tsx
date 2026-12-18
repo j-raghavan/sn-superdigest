@@ -16,17 +16,16 @@ import DigestCard from './DigestCard';
 import RelatedPanel from './RelatedPanel';
 import KnowledgeTree from './KnowledgeTree';
 import DigestDetail from './DigestDetail';
-import {COLORS, SPACE} from './theme';
+import {COLORS, RADIUS, SPACE} from './theme';
 
 const ALL = 'all';
 const MAP = 'map';
 
-// The home screen is a tabbed browser. A vertical tab strip down the right edge
-// holds "All", one tab per theme SuperDigest discovered, and the knowledge Map;
-// selecting a tab fills the whole screen with that view, so each gets the full
-// real estate. On open it reads the live Digest collection automatically; Import
-// is the fallback when the live provider is unavailable. A digest's detail and
-// its related digests open on top.
+// The home screen is a ring binder. Divider tabs run down the left edge (All, one
+// per discovered theme, and the Map); the selected tab opens its page across the
+// rest of the screen. A theme page shows its digests in a two-column grid; the
+// Map page shows the knowledge map. On open it reads the live Digest collection
+// automatically; Import is the fallback when the live provider is unavailable.
 export default function HomeScreen(): React.JSX.Element {
   const [digests, setDigests] = useState<Digest[]>([]);
   const [themes, setThemes] = useState<Cluster[]>([]);
@@ -135,10 +134,10 @@ export default function HomeScreen(): React.JSX.Element {
       <View style={styles.header}>
         <Text style={styles.brand}>SuperDigest</Text>
         <View style={styles.actions}>
-          <Pressable
-            testID="superdigest-import"
-            onPress={onImport}
-            disabled={busy}>
+          <Text style={styles.count}>
+            {digests.length} digests · {themes.length} themes
+          </Text>
+          <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
             <Text style={styles.action}>{busy ? 'Working...' : 'Import'}</Text>
           </Pressable>
           <Pressable testID="superdigest-close" onPress={close}>
@@ -149,31 +148,19 @@ export default function HomeScreen(): React.JSX.Element {
 
       <View style={styles.body}>
         <TabStrip tabs={tabs} selectedKey={selected} onSelect={onSelectTab} />
-        <View style={styles.content}>
+        <BinderRings />
+        <View style={styles.page}>
           {selected === MAP ? (
             <KnowledgeTree themes={themes} />
           ) : (
-            <>
-              <PaneHeader
-                title={activeTheme ? activeTheme.label || 'Theme' : 'All digests'}
-                summary={activeTheme ? activeTheme.summary : ''}
-              />
-              <TextInput
-                testID="superdigest-search"
-                style={styles.search}
-                placeholder="Search digests"
-                placeholderTextColor={COLORS.muted}
-                value={query}
-                onChangeText={onSearch}
-              />
-              <Content
-                digests={digests}
-                theme={activeTheme}
-                query={query}
-                results={results}
-                onOpen={setDetail}
-              />
-            </>
+            <Page
+              digests={digests}
+              theme={activeTheme}
+              query={query}
+              results={results}
+              onSearch={onSearch}
+              onOpen={setDetail}
+            />
           )}
         </View>
       </View>
@@ -181,71 +168,82 @@ export default function HomeScreen(): React.JSX.Element {
   );
 }
 
-function PaneHeader({
-  title,
-  summary,
-}: {
-  title: string;
-  summary: string;
-}): React.JSX.Element {
-  return (
-    <View style={styles.paneHeader}>
-      <Text style={styles.paneTitle} numberOfLines={1}>
-        {title}
-      </Text>
-      {summary !== '' ? (
-        <Text style={styles.paneSummary} numberOfLines={2}>
-          {summary}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-function Content({
+function Page({
   digests,
   theme,
   query,
   results,
+  onSearch,
   onOpen,
 }: {
   digests: Digest[];
   theme: Cluster | undefined;
   query: string;
   results: SearchResult[];
+  onSearch: (text: string) => void;
   onOpen: (digest: Digest) => void;
 }): React.JSX.Element {
-  if (query.trim() !== '') {
-    if (results.length === 0) {
-      return <Message text="No matches" />;
-    }
-    return (
-      <ScrollView testID="superdigest-results" style={styles.list}>
-        <View style={styles.listInner}>
-          {results.map(result => (
-            <DigestCard
-              key={result.digest.id}
-              digest={result.digest}
-              onOpen={onOpen}
-            />
-          ))}
-        </View>
-      </ScrollView>
+  const searching = query.trim() !== '';
+  const title = searching ? 'Search' : theme ? theme.label || 'Theme' : 'All digests';
+  const total = searching ? results.length : theme ? theme.members.length : digests.length;
+  const summary = !searching && theme ? theme.summary : '';
+
+  return (
+    <ScrollView testID="superdigest-list" style={styles.list}>
+      <TextInput
+        testID="superdigest-search"
+        style={styles.search}
+        placeholder="Search digests"
+        placeholderTextColor={COLORS.muted}
+        value={query}
+        onChangeText={onSearch}
+      />
+      <View style={styles.pageHeader}>
+        <Text style={styles.pageTitle} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={styles.pageCount}>{total} digests</Text>
+      </View>
+      {summary !== '' ? (
+        <Text style={styles.pageSummary} numberOfLines={2}>
+          {summary}
+        </Text>
+      ) : null}
+      <View style={styles.pageRule} />
+      <Body
+        digests={digests}
+        theme={theme}
+        searching={searching}
+        results={results}
+        onOpen={onOpen}
+      />
+    </ScrollView>
+  );
+}
+
+function Body({
+  digests,
+  theme,
+  searching,
+  results,
+  onOpen,
+}: {
+  digests: Digest[];
+  theme: Cluster | undefined;
+  searching: boolean;
+  results: SearchResult[];
+  onOpen: (digest: Digest) => void;
+}): React.JSX.Element {
+  if (searching) {
+    return results.length === 0 ? (
+      <Message text="No matches" />
+    ) : (
+      <Grid items={results.map(result => result.digest)} onOpen={onOpen} />
     );
   }
-
   if (theme) {
-    return (
-      <ScrollView testID="superdigest-list" style={styles.list}>
-        <View style={styles.listInner}>
-          {theme.members.map(digest => (
-            <DigestCard key={digest.id} digest={digest} onOpen={onOpen} />
-          ))}
-        </View>
-      </ScrollView>
-    );
+    return <Grid items={theme.members} onOpen={onOpen} />;
   }
-
   if (digests.length === 0) {
     return (
       <View style={styles.empty}>
@@ -256,22 +254,45 @@ function Content({
       </View>
     );
   }
-
   return (
-    <ScrollView testID="superdigest-list" style={styles.list}>
-      <View style={styles.listInner}>
-        {groupByCategory(digests).map(group => (
-          <View key={group.category} style={styles.group}>
-            <Text style={styles.groupLabel}>
-              {group.label} ({group.digests.length})
-            </Text>
-            {group.digests.map(digest => (
-              <DigestCard key={digest.id} digest={digest} onOpen={onOpen} />
-            ))}
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+    <>
+      {groupByCategory(digests).map(group => (
+        <View key={group.category} style={styles.group}>
+          <Text style={styles.groupLabel}>
+            {group.label} ({group.digests.length})
+          </Text>
+          <Grid items={group.digests} onOpen={onOpen} />
+        </View>
+      ))}
+    </>
+  );
+}
+
+function Grid({
+  items,
+  onOpen,
+}: {
+  items: Digest[];
+  onOpen: (digest: Digest) => void;
+}): React.JSX.Element {
+  return (
+    <View style={styles.grid}>
+      {items.map(digest => (
+        <View key={digest.id} style={styles.cell}>
+          <DigestCard digest={digest} onOpen={onOpen} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function BinderRings(): React.JSX.Element {
+  return (
+    <View style={styles.rings} testID="superdigest-rings">
+      {[0, 1, 2, 3, 4, 5].map(index => (
+        <View key={index} style={styles.ring} />
+      ))}
+    </View>
   );
 }
 
@@ -295,51 +316,77 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACE.lg,
     paddingVertical: SPACE.md,
+    backgroundColor: COLORS.fill,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
+    borderBottomColor: COLORS.edge,
   },
   brand: {fontSize: 24, fontWeight: '700', color: COLORS.ink},
-  actions: {flexDirection: 'row'},
+  actions: {flexDirection: 'row', alignItems: 'center'},
+  count: {fontSize: 15, color: COLORS.muted, marginRight: SPACE.lg},
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
-  // The tab strip sits on the left edge; the selected tab fills the rest.
-  body: {flex: 1, flexDirection: 'row'},
-  content: {flex: 1},
-  paneHeader: {
-    paddingHorizontal: SPACE.lg,
-    paddingTop: SPACE.lg,
-    paddingBottom: SPACE.sm,
+  // The binder: tab strip, ring spine, then the page.
+  body: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
+  rings: {width: 30, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: SPACE.xl},
+  ring: {
+    width: 26,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: COLORS.paper,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
   },
-  paneTitle: {fontSize: 22, fontWeight: '700', color: COLORS.ink},
-  paneSummary: {marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted},
+  page: {
+    flex: 1,
+    marginVertical: SPACE.md,
+    marginRight: SPACE.md,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
+    borderRadius: RADIUS,
+    backgroundColor: COLORS.paper,
+    overflow: 'hidden',
+  },
+  list: {flex: 1},
   search: {
-    marginHorizontal: SPACE.lg,
-    marginBottom: SPACE.md,
+    margin: SPACE.lg,
+    marginBottom: 0,
     paddingHorizontal: SPACE.md,
     paddingVertical: SPACE.sm,
     borderWidth: 1,
-    borderColor: COLORS.line,
+    borderColor: COLORS.edge,
     borderRadius: 8,
-    fontSize: 17,
+    fontSize: 16,
     color: COLORS.ink,
   },
-  list: {flex: 1},
-  listInner: {paddingHorizontal: SPACE.lg, paddingBottom: SPACE.xl},
-  group: {marginBottom: SPACE.sm},
+  pageHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.lg,
+  },
+  pageTitle: {flex: 1, fontSize: 30, fontWeight: '400', color: COLORS.faint},
+  pageCount: {marginLeft: SPACE.md, fontSize: 15, color: COLORS.faint},
+  pageSummary: {paddingHorizontal: SPACE.lg, marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted},
+  pageRule: {height: 1, backgroundColor: COLORS.edge, marginHorizontal: SPACE.lg, marginTop: SPACE.md},
+  group: {marginTop: SPACE.sm},
   groupLabel: {
-    marginTop: SPACE.sm,
-    marginBottom: SPACE.sm,
+    paddingHorizontal: SPACE.lg,
+    marginTop: SPACE.md,
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.muted,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
-  empty: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
-  emptyTitle: {fontSize: 20, fontWeight: '600', color: COLORS.ink},
-  emptyHint: {
-    marginTop: SPACE.sm,
-    fontSize: 15,
-    color: COLORS.muted,
-    textAlign: 'center',
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACE.lg,
+    paddingBottom: SPACE.lg,
   },
+  cell: {width: '48%'},
+  empty: {alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
+  emptyTitle: {fontSize: 20, fontWeight: '600', color: COLORS.ink},
+  emptyHint: {marginTop: SPACE.sm, fontSize: 15, color: COLORS.muted, textAlign: 'center'},
 });

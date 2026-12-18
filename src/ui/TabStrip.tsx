@@ -1,13 +1,15 @@
 import React from 'react';
-import {Pressable, ScrollView, StyleSheet, Text} from 'react-native';
-import {COLORS, SPACE} from './theme';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {COLORS, RADIUS, SPACE} from './theme';
 
 export type Tab = {key: string; label: string; count?: number};
 
-// A vertical tab strip down the right edge, like the tabs on a binder. Each tab
-// opens to the whole screen: "All", one tab per theme SuperDigest discovered,
-// and the knowledge Map. The selected tab is marked with a filled background and
-// a bar on its inner edge.
+const TAB_HEIGHT = 72;
+const TIP_WIDTH = 16;
+
+// The left edge of a ring binder: one labelled divider tab per section, each
+// shaped like a flap that points in toward the spine. The selected tab is filled
+// dark; the rest are light. "All", one tab per discovered theme, and the Map.
 export default function TabStrip({
   tabs,
   selectedKey,
@@ -39,32 +41,47 @@ function TabButton({
   onSelect: (key: string) => void;
 }): React.JSX.Element {
   const selected = tab.key === selectedKey;
+  const fill = selected ? COLORS.ink : COLORS.fill;
   return (
     <Pressable
       testID={`superdigest-tab-${tab.key}`}
       onPress={() => onSelect(tab.key)}
-      style={[styles.tab, selected ? styles.tabSelected : null]}>
-      <Text style={[styles.label, selected ? styles.labelSelected : null]} numberOfLines={2}>
-        {tab.label}
-      </Text>
-      {tab.count !== undefined ? (
-        <Text style={[styles.count, selected ? styles.labelSelected : null]}>{tab.count}</Text>
-      ) : null}
+      style={styles.tab}>
+      <View style={[styles.tabBody, {backgroundColor: fill}]}>
+        <Text style={[styles.label, selected ? styles.labelSelected : null]} numberOfLines={2}>
+          {tab.label}
+        </Text>
+        {tab.count !== undefined ? (
+          <Text style={[styles.count, selected ? styles.labelSelected : null]}>{tab.count}</Text>
+        ) : null}
+      </View>
+      <View style={[styles.tip, {borderLeftColor: fill}]} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: {width: 128, borderRightWidth: 1, borderRightColor: COLORS.line, backgroundColor: COLORS.paper},
-  content: {paddingVertical: SPACE.sm},
-  tab: {
-    paddingVertical: SPACE.md,
+  strip: {backgroundColor: COLORS.paper},
+  content: {paddingVertical: SPACE.md, paddingLeft: SPACE.sm},
+  tab: {flexDirection: 'row', alignItems: 'center', marginBottom: SPACE.sm},
+  tabBody: {
+    width: 92,
+    height: TAB_HEIGHT,
+    justifyContent: 'center',
     paddingHorizontal: SPACE.md,
-    borderLeftWidth: 4,
-    borderLeftColor: COLORS.paper,
+    borderTopLeftRadius: RADIUS,
+    borderBottomLeftRadius: RADIUS,
   },
-  tabSelected: {backgroundColor: COLORS.fill, borderLeftColor: COLORS.ink},
+  tip: {
+    width: 0,
+    height: 0,
+    borderTopWidth: TAB_HEIGHT / 2,
+    borderBottomWidth: TAB_HEIGHT / 2,
+    borderLeftWidth: TIP_WIDTH,
+    borderTopColor: 'transparent',
+    borderBottomColor: 'transparent',
+  },
   label: {fontSize: 16, color: COLORS.ink},
-  labelSelected: {fontWeight: '700'},
+  labelSelected: {color: COLORS.paper, fontWeight: '700'},
   count: {marginTop: SPACE.xs, fontSize: 14, color: COLORS.muted},
 });

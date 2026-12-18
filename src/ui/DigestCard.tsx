@@ -1,11 +1,12 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {Digest} from '../native/engine';
-import {shortDate, sourceLabel} from '../domain/relations';
-import {COLORS, RADIUS, SPACE} from './theme';
+import {sourceLabel} from '../domain/relations';
+import {COLORS, SPACE} from './theme';
 
-// One digest as a card: its passage, then a footer line with where it came
-// from, when, and whether it carries a handwritten note. Tapping opens it.
+// One digest in the binder page: its passage, then a footer with where it came
+// from (document and page) and whether it carries a handwritten note, closed by
+// a hairline rule. Tapping opens it.
 export default function DigestCard({
   digest,
   onOpen,
@@ -13,54 +14,46 @@ export default function DigestCard({
   digest: Digest;
   onOpen: (digest: Digest) => void;
 }): React.JSX.Element {
-  const date = shortDate(digest.createdAt);
-  const meta = [sourceLabel(digest), date].filter(part => part !== '').join(' · ');
   return (
     <Pressable
       testID={`superdigest-card-${digest.id}`}
       style={styles.card}
       onPress={() => onOpen(digest)}>
-      <Text style={styles.text} numberOfLines={3}>
+      <Text style={styles.text} numberOfLines={5}>
         {digest.text}
       </Text>
       <View style={styles.footer}>
-        <Text style={styles.meta} numberOfLines={1}>
-          {meta}
+        <Text style={styles.source} numberOfLines={1}>
+          {sourceLabel(digest)}
         </Text>
         {digest.hasHandwriting ? (
           <Text style={styles.badge}>handwritten</Text>
         ) : null}
       </View>
+      <View style={styles.rule} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderWidth: 1,
-    borderColor: COLORS.hair,
-    borderRadius: RADIUS,
-    backgroundColor: COLORS.paper,
-    paddingHorizontal: SPACE.lg,
-    paddingVertical: SPACE.md,
-    marginBottom: SPACE.md,
-  },
-  text: {fontSize: 20, lineHeight: 28, color: COLORS.ink},
+  card: {paddingTop: SPACE.md},
+  text: {fontSize: 18, lineHeight: 26, color: COLORS.ink, fontFamily: 'serif'},
   footer: {
-    marginTop: SPACE.sm,
+    marginTop: SPACE.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  meta: {flex: 1, fontSize: 15, color: COLORS.muted},
+  source: {flex: 1, fontSize: 13, color: COLORS.muted},
   badge: {
     marginLeft: SPACE.sm,
-    fontSize: 13,
+    fontSize: 12,
     color: COLORS.muted,
     borderWidth: 1,
     borderColor: COLORS.hair,
-    borderRadius: RADIUS,
+    borderRadius: 8,
     paddingHorizontal: SPACE.sm,
     paddingVertical: 2,
   },
+  rule: {height: 1, backgroundColor: COLORS.hair, marginTop: SPACE.md},
 });

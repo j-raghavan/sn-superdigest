@@ -7,9 +7,11 @@ export const COLORS = {
   ink: '#000000',
   paper: '#ffffff',
   muted: '#555555',
+  faint: '#b3b3b3',
   line: '#000000',
+  edge: '#c9c9c9',
   hair: '#d9d9d9',
-  fill: '#f1f1f1',
+  fill: '#ececec',
 } as const;
 
 export const SPACE = {
