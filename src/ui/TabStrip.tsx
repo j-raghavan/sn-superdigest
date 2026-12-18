@@ -1,15 +1,25 @@
-import React from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import React, {useCallback, useState} from 'react';
+import {
+  LayoutChangeEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 export type Tab = {key: string; label: string; count?: number};
 
-const TAB_HEIGHT = 72;
+const COMPACT_HEIGHT = 58;
+const GAP = SPACE.xs;
+const PAD = SPACE.xs;
 const TIP_WIDTH = 16;
 
-// The left edge of a ring binder: one labelled divider tab per section, each
-// shaped like a flap that points in toward the spine. The selected tab is filled
-// dark; the rest are light. "All", one tab per discovered theme, and the Map.
+// The left edge of a ring binder: labelled divider flaps that point in toward
+// the spine. Unselected flaps stay compact and tightly stacked; the selected one
+// auto-expands to absorb the rest of the column, so the open section reads like a
+// pulled-out divider and there is no dead space. "All", one flap per theme, Map.
 export default function TabStrip({
   tabs,
   selectedKey,
@@ -19,54 +29,89 @@ export default function TabStrip({
   selectedKey: string;
   onSelect: (key: string) => void;
 }): React.JSX.Element {
+  const [height, setHeight] = useState(0);
+  const onLayout = useCallback((event: LayoutChangeEvent) => {
+    const measured = event.nativeEvent.layout.height;
+    setHeight(prev => (prev === measured ? prev : measured));
+  }, []);
+
+  const activeHeight = expandedHeight(height, tabs.length);
+
   return (
     <ScrollView
       style={styles.strip}
       testID="superdigest-tabs"
+      onLayout={onLayout}
       contentContainerStyle={styles.content}>
-      {tabs.map(tab => (
-        <TabButton key={tab.key} tab={tab} selectedKey={selectedKey} onSelect={onSelect} />
-      ))}
+      {tabs.map(tab => {
+        const selected = tab.key === selectedKey;
+        return (
+          <TabButton
+            key={tab.key}
+            tab={tab}
+            selected={selected}
+            height={selected ? activeHeight : COMPACT_HEIGHT}
+            onSelect={onSelect}
+          />
+        );
+      })}
     </ScrollView>
   );
 }
 
+// The selected flap grows to fill whatever the compact flaps leave behind. Until
+// the column is measured, every flap stays compact.
+function expandedHeight(columnHeight: number, count: number): number {
+  if (columnHeight <= 0) {
+    return COMPACT_HEIGHT;
+  }
+  const spent = 2 * PAD + count * GAP + (count - 1) * COMPACT_HEIGHT;
+  return Math.max(COMPACT_HEIGHT, columnHeight - spent);
+}
+
 function TabButton({
   tab,
-  selectedKey,
+  selected,
+  height,
   onSelect,
 }: {
   tab: Tab;
-  selectedKey: string;
+  selected: boolean;
+  height: number;
   onSelect: (key: string) => void;
 }): React.JSX.Element {
-  const selected = tab.key === selectedKey;
   const fill = selected ? COLORS.ink : COLORS.fill;
   return (
     <Pressable
       testID={`superdigest-tab-${tab.key}`}
       onPress={() => onSelect(tab.key)}
       style={styles.tab}>
-      <View style={[styles.tabBody, {backgroundColor: fill}]}>
-        <Text style={[styles.label, selected ? styles.labelSelected : null]} numberOfLines={1}>
+      <View style={[styles.tabBody, {backgroundColor: fill, height}]}>
+        <Text
+          style={[styles.label, selected ? styles.labelSelected : null]}
+          numberOfLines={selected ? 2 : 1}>
           {tab.label}
         </Text>
         {tab.count !== undefined ? (
           <Text style={[styles.count, selected ? styles.labelSelected : null]}>{tab.count}</Text>
         ) : null}
       </View>
-      <View style={[styles.tip, {borderLeftColor: fill}]} />
+      <View
+        style={[
+          styles.tip,
+          {borderLeftColor: fill, borderTopWidth: height / 2, borderBottomWidth: height / 2},
+        ]}
+      />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   strip: {flex: 1, backgroundColor: COLORS.paper},
-  content: {paddingVertical: SPACE.md, paddingLeft: SPACE.sm},
-  tab: {flexDirection: 'row', alignItems: 'center', marginBottom: SPACE.sm},
+  content: {paddingVertical: PAD, paddingLeft: SPACE.sm},
+  tab: {flexDirection: 'row', alignItems: 'center', marginBottom: GAP},
   tabBody: {
     width: 118,
-    height: TAB_HEIGHT,
     justifyContent: 'center',
     paddingHorizontal: SPACE.md,
     borderTopLeftRadius: RADIUS,
@@ -75,8 +120,6 @@ const styles = StyleSheet.create({
   tip: {
     width: 0,
     height: 0,
-    borderTopWidth: TAB_HEIGHT / 2,
-    borderBottomWidth: TAB_HEIGHT / 2,
     borderLeftWidth: TIP_WIDTH,
     borderTopColor: 'transparent',
     borderBottomColor: 'transparent',
