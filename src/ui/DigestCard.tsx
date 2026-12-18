@@ -29,6 +29,7 @@ export default function DigestCard({
         {digest.hasHandwriting ? (
           <Text style={styles.badge}>handwritten</Text>
         ) : null}
+        <Text style={styles.more}>Read more ›</Text>
       </View>
       <View style={styles.rule} />
     </Pressable>
@@ -45,6 +46,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   source: {flex: 1, fontSize: 13, color: COLORS.muted},
+  more: {marginLeft: SPACE.sm, fontSize: 13, color: COLORS.ink, fontWeight: '600'},
   badge: {
     marginLeft: SPACE.sm,
     fontSize: 12,

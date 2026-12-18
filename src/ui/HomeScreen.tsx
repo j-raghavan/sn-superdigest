@@ -36,6 +36,8 @@ export default function HomeScreen(): React.JSX.Element {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [detail, setDetail] = useState<Digest | null>(null);
   const [related, setRelated] = useState<Digest | null>(null);
+  const [columns, setColumns] = useState<1 | 2>(2);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const load = useCallback(async () => {
     const [all, nodes] = await Promise.all([engine.all(), engine.map()]);
@@ -61,6 +63,7 @@ export default function HomeScreen(): React.JSX.Element {
   }, [refresh]);
 
   const onImport = useCallback(async () => {
+    setMenuOpen(false);
     const path = await pickBackup();
     if (path === null) {
       return;
@@ -138,14 +141,23 @@ export default function HomeScreen(): React.JSX.Element {
           <Text style={styles.count}>
             {countLabel(digests.length, 'digest')} · {countLabel(themes.length, 'theme')}
           </Text>
-          <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
-            <Text style={styles.action}>{busy ? 'Working...' : 'Import'}</Text>
+          <Pressable
+            testID="superdigest-more"
+            onPress={() => setMenuOpen(open => !open)}>
+            <Text style={styles.action}>{busy ? 'Working...' : 'More'}</Text>
           </Pressable>
           <Pressable testID="superdigest-close" onPress={close}>
             <Text style={styles.action}>Close</Text>
           </Pressable>
         </View>
       </View>
+      {menuOpen ? (
+        <View style={styles.menu} testID="superdigest-menu">
+          <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
+            <Text style={styles.menuItem}>Import backup</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <View style={styles.body}>
         <View style={styles.tabColumn}>
@@ -161,6 +173,8 @@ export default function HomeScreen(): React.JSX.Element {
               theme={activeTheme}
               query={query}
               results={results}
+              columns={columns}
+              onToggleColumns={() => setColumns(c => (c === 2 ? 1 : 2))}
               onSearch={onSearch}
               onOpen={setDetail}
             />
@@ -176,6 +190,8 @@ function Page({
   theme,
   query,
   results,
+  columns,
+  onToggleColumns,
   onSearch,
   onOpen,
 }: {
@@ -183,6 +199,8 @@ function Page({
   theme: Cluster | undefined;
   query: string;
   results: SearchResult[];
+  columns: 1 | 2;
+  onToggleColumns: () => void;
   onSearch: (text: string) => void;
   onOpen: (digest: Digest) => void;
 }): React.JSX.Element {
@@ -205,6 +223,11 @@ function Page({
         <Text style={styles.pageTitle} numberOfLines={1}>
           {title}
         </Text>
+        <Pressable testID="superdigest-columns" onPress={onToggleColumns}>
+          <Text style={styles.pageToggle}>
+            {columns === 2 ? 'One column' : 'Two columns'}
+          </Text>
+        </Pressable>
         <Text style={styles.pageCount}>{countLabel(total, 'digest')}</Text>
       </View>
       {summary !== '' ? (
@@ -218,6 +241,7 @@ function Page({
         theme={theme}
         searching={searching}
         results={results}
+        columns={columns}
         onOpen={onOpen}
       />
     </ScrollView>
@@ -229,23 +253,25 @@ function Body({
   theme,
   searching,
   results,
+  columns,
   onOpen,
 }: {
   digests: Digest[];
   theme: Cluster | undefined;
   searching: boolean;
   results: SearchResult[];
+  columns: 1 | 2;
   onOpen: (digest: Digest) => void;
 }): React.JSX.Element {
   if (searching) {
     return results.length === 0 ? (
       <Message text="No matches" />
     ) : (
-      <Grid items={results.map(result => result.digest)} onOpen={onOpen} />
+      <Grid items={results.map(result => result.digest)} columns={columns} onOpen={onOpen} />
     );
   }
   if (theme) {
-    return <Grid items={theme.members} onOpen={onOpen} />;
+    return <Grid items={theme.members} columns={columns} onOpen={onOpen} />;
   }
   if (digests.length === 0) {
     return (
@@ -264,7 +290,7 @@ function Body({
           <Text style={styles.groupLabel}>
             {group.label} ({group.digests.length})
           </Text>
-          <Grid items={group.digests} onOpen={onOpen} />
+          <Grid items={group.digests} columns={columns} onOpen={onOpen} />
         </View>
       ))}
     </>
@@ -273,15 +299,17 @@ function Body({
 
 function Grid({
   items,
+  columns,
   onOpen,
 }: {
   items: Digest[];
+  columns: 1 | 2;
   onOpen: (digest: Digest) => void;
 }): React.JSX.Element {
   return (
     <View style={styles.grid}>
       {items.map(digest => (
-        <View key={digest.id} style={styles.cell}>
+        <View key={digest.id} style={columns === 2 ? styles.cell : styles.cellWide}>
           <DigestCard digest={digest} onOpen={onOpen} />
         </View>
       ))}
@@ -327,6 +355,19 @@ const styles = StyleSheet.create({
   actions: {flexDirection: 'row', alignItems: 'center'},
   count: {fontSize: 15, color: COLORS.muted, marginRight: SPACE.lg},
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
+  menu: {
+    position: 'absolute',
+    top: 64,
+    right: SPACE.lg,
+    zIndex: 10,
+    backgroundColor: COLORS.paper,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+  },
+  menuItem: {fontSize: 16, color: COLORS.ink},
   // The binder: tab strip, ring spine, then the page.
   body: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
   tabColumn: {width: 74, flexShrink: 0},
@@ -369,6 +410,7 @@ const styles = StyleSheet.create({
     paddingTop: SPACE.lg,
   },
   pageTitle: {flex: 1, fontSize: 30, fontWeight: '600', color: COLORS.ink},
+  pageToggle: {marginLeft: SPACE.md, fontSize: 14, color: COLORS.ink, fontWeight: '600'},
   pageCount: {marginLeft: SPACE.md, fontSize: 15, color: COLORS.muted},
   pageSummary: {paddingHorizontal: SPACE.lg, marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted},
   pageRule: {height: 1, backgroundColor: COLORS.edge, marginHorizontal: SPACE.lg, marginTop: SPACE.md},
@@ -390,6 +432,7 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE.lg,
   },
   cell: {width: '48%'},
+  cellWide: {width: '100%'},
   empty: {alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
   emptyTitle: {fontSize: 20, fontWeight: '600', color: COLORS.ink},
   emptyHint: {marginTop: SPACE.sm, fontSize: 15, color: COLORS.muted, textAlign: 'center'},

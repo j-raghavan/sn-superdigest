@@ -59,6 +59,18 @@ function type(renderer: ReactTestRenderer.ReactTestRenderer, text: string) {
   });
 }
 
+function tap(renderer: ReactTestRenderer.ReactTestRenderer, testID: string) {
+  return act(async () => {
+    renderer.root.findByProps({testID}).props.onPress();
+  });
+}
+
+// Import lives in the header's "More" menu now; open it, then tap import.
+async function tapImport(renderer: ReactTestRenderer.ReactTestRenderer) {
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-import');
+}
+
 test('shows the empty state when nothing is imported', async () => {
   mockAll.mockResolvedValue([]);
   const renderer = await render();
@@ -86,9 +98,7 @@ test('when the live provider is unavailable it still renders for a backup import
   const renderer = await render();
   expect(textOf(renderer.toJSON())).toContain('No digests yet');
 
-  await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-import'}).props.onPress();
-  });
+  await tapImport(renderer);
   expect(mockImportBackup).toHaveBeenCalledWith(
     '/storage/emulated/0/EXPORT/digest.snbak',
   );
@@ -138,9 +148,7 @@ test('import shows progress, pulls a backup, then reloads the list', async () =>
 
   const renderer = await render();
 
-  await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-import'}).props.onPress();
-  });
+  await tapImport(renderer);
   expect(textOf(renderer.toJSON())).toContain('Working...');
 
   await act(async () => {
@@ -159,12 +167,26 @@ test('cancelling the backup picker imports nothing', async () => {
 
   const renderer = await render();
 
-  await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-import'}).props.onPress();
-  });
+  await tapImport(renderer);
 
   expect(mockImportBackup).not.toHaveBeenCalled();
   expect(textOf(renderer.toJSON())).not.toContain('Working...');
+});
+
+test('toggles between two-column and single-column reading', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'a note', type: 'NOTE'}),
+  ]);
+  const renderer = await render();
+
+  // Starts in two columns, offering the switch to one.
+  expect(textOf(renderer.toJSON())).toContain('One column');
+
+  await tap(renderer, 'superdigest-columns');
+  expect(textOf(renderer.toJSON())).toContain('Two columns');
+
+  await tap(renderer, 'superdigest-columns');
+  expect(textOf(renderer.toJSON())).toContain('One column');
 });
 
 test('searching shows ranked matches and hides the browse list', async () => {
