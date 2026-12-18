@@ -55,7 +55,7 @@ function TabButton({
 }
 
 const styles = StyleSheet.create({
-  strip: {width: 128, borderLeftWidth: 1, borderLeftColor: COLORS.line, backgroundColor: COLORS.paper},
+  strip: {width: 128, borderRightWidth: 1, borderRightColor: COLORS.line, backgroundColor: COLORS.paper},
   content: {paddingVertical: SPACE.sm},
   tab: {
     paddingVertical: SPACE.md,

@@ -148,6 +148,7 @@ export default function HomeScreen(): React.JSX.Element {
       </View>
 
       <View style={styles.body}>
+        <TabStrip tabs={tabs} selectedKey={selected} onSelect={onSelectTab} />
         <View style={styles.content}>
           {selected === MAP ? (
             <KnowledgeTree themes={themes} />
@@ -175,7 +176,6 @@ export default function HomeScreen(): React.JSX.Element {
             </>
           )}
         </View>
-        <TabStrip tabs={tabs} selectedKey={selected} onSelect={onSelectTab} />
       </View>
     </View>
   );
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
   brand: {fontSize: 24, fontWeight: '700', color: COLORS.ink},
   actions: {flexDirection: 'row'},
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
-  // The selected tab fills the screen; the tab strip sits on the right edge.
+  // The tab strip sits on the left edge; the selected tab fills the rest.
   body: {flex: 1, flexDirection: 'row'},
   content: {flex: 1},
   paneHeader: {
