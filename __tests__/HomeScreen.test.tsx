@@ -245,7 +245,7 @@ test('tapping a digest opens its detail, then its related panel, then back', asy
   expect(textOf(renderer.toJSON())).toContain('deep work');
 });
 
-test('themes fill the rail and the knowledge map; the map expands to full screen', async () => {
+test('a theme tab shows its digests, and the Map tab opens the knowledge map', async () => {
   mockAll.mockResolvedValue([
     makeDigest({id: '1', text: 'deep work is valuable'}),
   ]);
@@ -266,16 +266,22 @@ test('themes fill the rail and the knowledge map; the map expands to full screen
 
   const renderer = await render();
 
-  // An empty cluster label falls back to "Theme" in the rail and pane title.
+  // An empty cluster label falls back to "Theme" on its tab.
   expect(textOf(renderer.toJSON())).toContain('Theme');
 
-  // Selecting the theme from the rail shows its member in the right pane.
+  // Selecting the theme tab shows its member full screen.
   await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-nav-theme-0'}).props.onPress();
+    renderer.root.findByProps({testID: 'superdigest-tab-theme-0'}).props.onPress();
   });
   expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
 
-  // The same theme is a node in the map; tapping it grows its digest.
+  // The Map tab opens the knowledge map.
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-tab-map'}).props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('Knowledge map');
+
+  // The theme is a node in the map; tapping it grows its digest.
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-tree-t0'}).props.onPress();
   });
@@ -288,27 +294,9 @@ test('themes fill the rail and the knowledge map; the map expands to full screen
     renderer.root.findByProps({testID: 'superdigest-tree-t0/d1'}).props.onPress();
   });
   expect(mockRelated).toHaveBeenCalled();
-
-  const pressables = () =>
-    renderer.root
-      .findAllByProps({testID: 'superdigest-map-expand'})
-      .filter(node => typeof node.props.onPress === 'function');
-
-  // The map expands to full screen (its control now offers Minimize).
-  await act(async () => {
-    pressables()[0].props.onPress();
-  });
-  expect(textOf(renderer.toJSON())).toContain('Minimize');
-
-  // The full-screen map minimizes back.
-  const controls = pressables();
-  await act(async () => {
-    controls[controls.length - 1].props.onPress();
-  });
-  expect(textOf(renderer.toJSON())).not.toContain('Minimize');
 });
 
-test('selecting All from the rail returns to the grouped browse list', async () => {
+test('selecting the All tab returns to the grouped browse list', async () => {
   mockAll.mockResolvedValue([
     makeDigest({id: '1', text: 'a plain note', type: 'NOTE'}),
   ]);
@@ -328,12 +316,12 @@ test('selecting All from the rail returns to the grouped browse list', async () 
 
   const renderer = await render();
   await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-nav-theme-0'}).props.onPress();
+    renderer.root.findByProps({testID: 'superdigest-tab-theme-0'}).props.onPress();
   });
   expect(textOf(renderer.toJSON())).toContain('theme member only');
 
   await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-nav-all'}).props.onPress();
+    renderer.root.findByProps({testID: 'superdigest-tab-all'}).props.onPress();
   });
   const content = textOf(renderer.toJSON());
   expect(content).toContain('Notes (1)');

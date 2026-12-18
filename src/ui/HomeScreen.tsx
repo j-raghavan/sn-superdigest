@@ -11,7 +11,7 @@ import {PluginManager} from 'sn-plugin-lib';
 import {Cluster, Digest, SearchResult, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
 import {openSource, pickBackup} from '../native/host';
-import NavigationRail, {RailItem} from './NavigationRail';
+import TabStrip, {Tab} from './TabStrip';
 import DigestCard from './DigestCard';
 import RelatedPanel from './RelatedPanel';
 import KnowledgeTree from './KnowledgeTree';
@@ -19,14 +19,14 @@ import DigestDetail from './DigestDetail';
 import {COLORS, SPACE} from './theme';
 
 const ALL = 'all';
+const MAP = 'map';
 
-// The home screen is a two-column browser on the golden ratio. The left column
-// (the minor section) holds the themes SuperDigest discovered on top and the
-// interactive knowledge map underneath; the right column shows the digests for
-// the selected theme as cards. On open it reads the live Digest collection
-// automatically; Import is the fallback when the live provider is unavailable.
-// Search, the map (which expands to full screen), and a digest's related digests
-// sit on top.
+// The home screen is a tabbed browser. A vertical tab strip down the right edge
+// holds "All", one tab per theme SuperDigest discovered, and the knowledge Map;
+// selecting a tab fills the whole screen with that view, so each gets the full
+// real estate. On open it reads the live Digest collection automatically; Import
+// is the fallback when the live provider is unavailable. A digest's detail and
+// its related digests open on top.
 export default function HomeScreen(): React.JSX.Element {
   const [digests, setDigests] = useState<Digest[]>([]);
   const [themes, setThemes] = useState<Cluster[]>([]);
@@ -34,7 +34,6 @@ export default function HomeScreen(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
-  const [mapFull, setMapFull] = useState(false);
   const [detail, setDetail] = useState<Digest | null>(null);
   const [related, setRelated] = useState<Digest | null>(null);
 
@@ -84,14 +83,8 @@ export default function HomeScreen(): React.JSX.Element {
     setResults(await engine.search(text));
   }, []);
 
-  const onSelectRail = useCallback((key: string) => {
+  const onSelectTab = useCallback((key: string) => {
     setSelected(key);
-    setQuery('');
-    setResults([]);
-  }, []);
-
-  const onOpenTheme = useCallback((index: number) => {
-    setSelected(`theme-${index}`);
     setQuery('');
     setResults([]);
   }, []);
@@ -100,14 +93,17 @@ export default function HomeScreen(): React.JSX.Element {
     openSource(digest);
   }, []);
 
-  const themeItems: RailItem[] = useMemo(
-    () =>
-      themes.map((theme, index) => ({
+  const tabs: Tab[] = useMemo(
+    () => [
+      {key: ALL, label: 'All', count: digests.length},
+      ...themes.map((theme, index) => ({
         key: `theme-${index}`,
         label: theme.label || 'Theme',
         count: theme.members.length,
       })),
-    [themes],
+      {key: MAP, label: 'Map'},
+    ],
+    [digests.length, themes],
   );
   const activeTheme = useMemo<Cluster | undefined>(() => {
     const match = /^theme-(\d+)$/.exec(selected);
@@ -151,54 +147,36 @@ export default function HomeScreen(): React.JSX.Element {
         </View>
       </View>
 
-      <View style={styles.panes}>
-        <View style={styles.leftColumn}>
-          <View style={styles.railArea}>
-            <NavigationRail
-              allItem={{key: ALL, label: 'All', count: digests.length}}
-              themes={themeItems}
-              selectedKey={selected}
-              onSelect={onSelectRail}
-            />
-          </View>
-          <KnowledgeTree
-            themes={themes}
-            fullScreen={false}
-            onToggleFullScreen={() => setMapFull(true)}
-            onSelectTheme={onOpenTheme}
-          />
+      <View style={styles.body}>
+        <View style={styles.content}>
+          {selected === MAP ? (
+            <KnowledgeTree themes={themes} />
+          ) : (
+            <>
+              <PaneHeader
+                title={activeTheme ? activeTheme.label || 'Theme' : 'All digests'}
+                summary={activeTheme ? activeTheme.summary : ''}
+              />
+              <TextInput
+                testID="superdigest-search"
+                style={styles.search}
+                placeholder="Search digests"
+                placeholderTextColor={COLORS.muted}
+                value={query}
+                onChangeText={onSearch}
+              />
+              <Content
+                digests={digests}
+                theme={activeTheme}
+                query={query}
+                results={results}
+                onOpen={setDetail}
+              />
+            </>
+          )}
         </View>
-        <View style={styles.pane}>
-          <PaneHeader
-            title={activeTheme ? activeTheme.label || 'Theme' : 'All digests'}
-            summary={activeTheme ? activeTheme.summary : ''}
-          />
-          <TextInput
-            testID="superdigest-search"
-            style={styles.search}
-            placeholder="Search digests"
-            placeholderTextColor={COLORS.muted}
-            value={query}
-            onChangeText={onSearch}
-          />
-          <Content
-            digests={digests}
-            theme={activeTheme}
-            query={query}
-            results={results}
-            onOpen={setDetail}
-          />
-        </View>
+        <TabStrip tabs={tabs} selectedKey={selected} onSelect={onSelectTab} />
       </View>
-
-      {mapFull ? (
-        <KnowledgeTree
-          themes={themes}
-          fullScreen
-          onToggleFullScreen={() => setMapFull(false)}
-          onSelectTheme={onOpenTheme}
-        />
-      ) : null}
     </View>
   );
 }
@@ -323,16 +301,9 @@ const styles = StyleSheet.create({
   brand: {fontSize: 24, fontWeight: '700', color: COLORS.ink},
   actions: {flexDirection: 'row'},
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
-  // The two columns on the golden ratio: the left (minor) is 0.382 of the width,
-  // the right (major) 0.618, expressed as relative flex.
-  panes: {flex: 1, flexDirection: 'row'},
-  leftColumn: {
-    flex: 382,
-    borderRightWidth: 1,
-    borderRightColor: COLORS.line,
-  },
-  railArea: {flex: 1},
-  pane: {flex: 618},
+  // The selected tab fills the screen; the tab strip sits on the right edge.
+  body: {flex: 1, flexDirection: 'row'},
+  content: {flex: 1},
   paneHeader: {
     paddingHorizontal: SPACE.lg,
     paddingTop: SPACE.lg,

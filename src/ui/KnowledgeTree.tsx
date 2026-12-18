@@ -25,17 +25,7 @@ type TNode =
 type Tier = 'frontier' | 'focus' | 'trail' | 'dim';
 type Box = {w: number; h: number; font: number; lines: number; opacity: number};
 
-export default function KnowledgeTree({
-  themes,
-  fullScreen,
-  onToggleFullScreen,
-  onSelectTheme,
-}: {
-  themes: Cluster[];
-  fullScreen: boolean;
-  onToggleFullScreen: () => void;
-  onSelectTheme: (index: number) => void;
-}): React.JSX.Element {
+export default function KnowledgeTree({themes}: {themes: Cluster[]}): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [related, setRelated] = useState<Record<string, Neighbour[]>>({});
   const [focusId, setFocusId] = useState<string>(ROOT);
@@ -55,8 +45,12 @@ export default function KnowledgeTree({
 
   const onNodePress = useCallback(
     async (node: TNode) => {
-      if (node.kind === 'theme') {
-        onSelectTheme(node.themeIndex);
+      // Tapping the node you are already focused on collapses it; tapping any
+      // other node focuses it (and expands it, loading related digests once).
+      if (node.id === focusId && expanded.has(node.id)) {
+        setExpanded(prev => withoutSubtree(prev, node.id));
+        setFocusId(parentIdOf(node.id));
+        return;
       }
       setFocusId(node.id);
       setExpanded(prev => (prev.has(node.id) ? prev : new Set(prev).add(node.id)));
@@ -65,7 +59,7 @@ export default function KnowledgeTree({
         setRelated(prev => ({...prev, [node.digest.id]: found}));
       }
     },
-    [onSelectTheme, related],
+    [focusId, expanded, related],
   );
 
   const model = useMemo(
@@ -76,19 +70,14 @@ export default function KnowledgeTree({
   const zoom = useZoom(viewport, positions, model, width, height);
 
   return (
-    <View style={fullScreen ? styles.full : styles.panel} testID="superdigest-tree">
+    <View style={styles.panel} testID="superdigest-tree">
       <View style={styles.bar}>
         <Text style={styles.barTitle}>Knowledge map</Text>
-        <View style={styles.barActions}>
-          {expanded.size > 0 ? (
-            <Pressable testID="superdigest-map-reset" onPress={onReset}>
-              <Text style={styles.barAction}>Reset</Text>
-            </Pressable>
-          ) : null}
-          <Pressable testID="superdigest-map-expand" onPress={onToggleFullScreen}>
-            <Text style={styles.barAction}>{fullScreen ? 'Minimize' : 'Expand'}</Text>
+        {expanded.size > 0 ? (
+          <Pressable testID="superdigest-map-reset" onPress={onReset}>
+            <Text style={styles.barAction}>Reset</Text>
           </Pressable>
-        </View>
+        ) : null}
       </View>
       <View style={styles.surface} testID="superdigest-tree-surface" onLayout={onSurfaceLayout}>
         <View
@@ -216,6 +205,15 @@ function buildStructure(
       return {id, kind: 'theme', label: theme.label || 'Theme', themeIndex: index, children};
     }),
   };
+}
+
+function withoutSubtree(expanded: Set<string>, id: string): Set<string> {
+  return new Set([...expanded].filter(x => x !== id && !x.startsWith(`${id}/`)));
+}
+
+function parentIdOf(id: string): string {
+  const slash = id.lastIndexOf('/');
+  return slash === -1 ? ROOT : id.slice(0, slash);
 }
 
 function ancestorsOf(focusId: string, parentOf: Record<string, string>): Set<string> {
@@ -376,8 +374,7 @@ function Elbow({from, to}: {from: Point; to: Point}): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  panel: {flex: 1, borderTopWidth: 1, borderTopColor: COLORS.line},
-  full: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: COLORS.paper},
+  panel: {flex: 1, backgroundColor: COLORS.paper},
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -386,8 +383,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.sm,
   },
   barTitle: {fontSize: 13, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', color: COLORS.muted},
-  barActions: {flexDirection: 'row'},
-  barAction: {fontSize: 16, color: COLORS.ink, fontWeight: '600', marginLeft: SPACE.md},
+  barAction: {fontSize: 16, color: COLORS.ink, fontWeight: '600'},
   surface: {flex: 1, position: 'relative', overflow: 'hidden'},
   canvas: {position: 'absolute'},
   edge: {position: 'absolute', backgroundColor: COLORS.muted},
