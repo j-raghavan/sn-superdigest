@@ -18,7 +18,7 @@ class BackupFormatException(
  * default so a missing one does not fail the whole import.
  */
 @Serializable
-private data class KnowledgeEntry(
+internal data class KnowledgeEntry(
     val content: String = "",
     val commentStr: String = "",
     val knowledgeBaseUniqueAttribute: String = "",
@@ -85,7 +85,7 @@ class BackupImporter {
     }
 }
 
-private fun KnowledgeEntry.toDigest(): Digest =
+internal fun KnowledgeEntry.toDigest(): Digest =
     Digest(
         id = knowledgeBaseUniqueAttribute.ifEmpty { creationTime.toString() },
         text = content,

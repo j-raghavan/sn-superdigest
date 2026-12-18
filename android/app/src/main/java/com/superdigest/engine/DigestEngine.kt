@@ -34,10 +34,20 @@ class DigestEngine {
      * [BackupFormatException] when the backup holds no digest data.
      */
     fun importBackup(backup: ByteArray): Int {
-        digests = importer.import(backup)
+        load(importer.import(backup))
+        return digests.size
+    }
+
+    /**
+     * Make [digests] the engine's current set and rebuild the index and
+     * similarity model. The adapter seam (docs/adr/0001): the `.snbak` importer
+     * and the live Digest provider both end here, so everything downstream reads
+     * one normalized model whatever the source.
+     */
+    fun load(digests: List<Digest>) {
+        this.digests = digests
         index = DigestIndex(digests)
         similarity = DigestSimilarity(digests)
-        return digests.size
     }
 
     /** The digests currently held, in import order. */
@@ -86,11 +96,11 @@ class DigestEngine {
     /** The theme clusters placed on the knowledge map as a static layout (biggest themes centred). */
     fun map(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<MapNode> = MapLayout.layout(clusters(edgeThreshold))
 
-    /** The imported digests as JSON (the normalized model), for the user to keep. */
-    fun exportJson(): String = DigestExporter.toJson(digests)
-
-    /** The imported digests as readable Markdown, grouped by source document. */
-    fun exportMarkdown(): String = DigestExporter.toMarkdown(digests)
+    /**
+     * The digests for the user to keep: readable Markdown grouped by source
+     * document when [asMarkdown], otherwise JSON in the normalized model.
+     */
+    fun export(asMarkdown: Boolean): String = if (asMarkdown) DigestExporter.toMarkdown(digests) else DigestExporter.toJson(digests)
 
     companion object {
         /** Bumped when the on-device index layout changes. */

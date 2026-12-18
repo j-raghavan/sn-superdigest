@@ -1,4 +1,5 @@
 const mockGetStatus = jest.fn();
+const mockRefresh = jest.fn();
 const mockImportBackup = jest.fn();
 const mockAll = jest.fn();
 const mockSearch = jest.fn();
@@ -8,20 +9,20 @@ jest.mock('react-native', () => ({
   NativeModules: {
     SuperDigestEngine: {
       getStatus: () => mockGetStatus(),
+      refresh: () => mockRefresh(),
       importBackup: (path: string) => mockImportBackup(path),
       all: () => mockAll(),
       search: (query: string, limit: number) => mockSearch(query, limit),
       related: (id: string, limit: number) => mockRelated(id, limit),
       map: () => mockMap(),
-      approveLink: (a: string, b: string) => mockApproveLink(a, b),
-      rejectLink: (a: string, b: string) => mockRejectLink(a, b),
+      decideLink: (a: string, b: string, approve: boolean) =>
+        mockDecideLink(a, b, approve),
     },
   },
 }));
 
 const mockMap = jest.fn();
-const mockApproveLink = jest.fn();
-const mockRejectLink = jest.fn();
+const mockDecideLink = jest.fn();
 
 import {
   DEFAULT_RELATED_LIMIT,
@@ -45,13 +46,13 @@ function makeDigest(id: string): Digest {
 beforeEach(() => {
   [
     mockGetStatus,
+    mockRefresh,
     mockImportBackup,
     mockAll,
     mockSearch,
     mockRelated,
     mockMap,
-    mockApproveLink,
-    mockRejectLink,
+    mockDecideLink,
   ].forEach(m => m.mockReset());
 });
 
@@ -64,6 +65,12 @@ test('importBackup forwards the path and returns the count', async () => {
   mockImportBackup.mockResolvedValue(3);
   await expect(engine.importBackup('/EXPORT/digest.snbak')).resolves.toBe(3);
   expect(mockImportBackup).toHaveBeenCalledWith('/EXPORT/digest.snbak');
+});
+
+test('refresh reads the live collection and returns the count', async () => {
+  mockRefresh.mockResolvedValue(12);
+  await expect(engine.refresh()).resolves.toBe(12);
+  expect(mockRefresh).toHaveBeenCalledTimes(1);
 });
 
 test('all forwards to the native module', async () => {
@@ -100,14 +107,14 @@ test('map forwards to the native module', async () => {
   await expect(engine.map()).resolves.toEqual([]);
 });
 
-test('approveLink forwards both ids to the native module', async () => {
-  mockApproveLink.mockResolvedValue(undefined);
+test('approveLink decides the link as confirmed', async () => {
+  mockDecideLink.mockResolvedValue(undefined);
   await engine.approveLink('a', 'b');
-  expect(mockApproveLink).toHaveBeenCalledWith('a', 'b');
+  expect(mockDecideLink).toHaveBeenCalledWith('a', 'b', true);
 });
 
-test('rejectLink forwards both ids to the native module', async () => {
-  mockRejectLink.mockResolvedValue(undefined);
+test('rejectLink decides the link as dismissed', async () => {
+  mockDecideLink.mockResolvedValue(undefined);
   await engine.rejectLink('a', 'b');
-  expect(mockRejectLink).toHaveBeenCalledWith('a', 'b');
+  expect(mockDecideLink).toHaveBeenCalledWith('a', 'b', false);
 });

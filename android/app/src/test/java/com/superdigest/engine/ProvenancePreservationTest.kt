@@ -58,7 +58,7 @@ class ProvenancePreservationTest {
 
         val obj =
             Json
-                .parseToJsonElement(engine.exportJson())
+                .parseToJsonElement(engine.export(false))
                 .jsonArray
                 .single()
                 .jsonObject

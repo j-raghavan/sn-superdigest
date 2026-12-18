@@ -258,6 +258,7 @@ kover {
                     "com.superdigest.bridge.SuperDigestEngineModule*",
                     "com.superdigest.bridge.SuperDigestPackage*",
                     "com.superdigest.bridge.EngineMarshal*",
+                    "com.superdigest.bridge.KnowledgeProvider*",
                     // RN autolinking-generated (app:generateAutolinkingPackageList): not our
                     // code, not unit-testable (just instantiates a static package list).
                     "com.facebook.react.PackageList",

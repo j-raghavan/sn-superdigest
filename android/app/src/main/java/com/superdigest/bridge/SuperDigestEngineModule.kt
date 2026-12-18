@@ -56,6 +56,27 @@ class SuperDigestEngineModule(
         }
     }
 
+    /**
+     * Reads the live Digest collection from the Knowledge content provider and
+     * makes it current; resolves the count. Rejects when the provider is
+     * unavailable (older firmware, or permission withheld) so JS can fall back
+     * to importing a backup.
+     */
+    @ReactMethod
+    fun refresh(promise: Promise) {
+        try {
+            val digests = KnowledgeProvider.read(reactApplicationContext.contentResolver)
+            engine.load(digests)
+            promise.resolve(digests.size)
+        } catch (error: SecurityException) {
+            promise.reject(ERR_PROVIDER, error)
+        } catch (error: IllegalArgumentException) {
+            promise.reject(ERR_PROVIDER, error)
+        } catch (error: android.database.SQLException) {
+            promise.reject(ERR_PROVIDER, error)
+        }
+    }
+
     /** Resolves the digests currently held, in import order. */
     @ReactMethod
     fun all(promise: Promise) {
@@ -93,37 +114,27 @@ class SuperDigestEngineModule(
         promise.resolve(EngineMarshal.nodes(engine.map()))
     }
 
-    /** Confirms a link between two digests and persists the decision. */
+    /**
+     * Records the user's decision on a link between two digests, confirming it
+     * when [approve] and dismissing it otherwise, and persists the decisions to
+     * the plugin's private storage so they survive a restart.
+     */
     @ReactMethod
-    fun approveLink(
+    fun decideLink(
         a: String,
         b: String,
+        approve: Boolean,
         promise: Promise,
     ) {
-        engine.links.approve(a, b)
-        persist()
-        promise.resolve(null)
-    }
-
-    /** Dismisses a link between two digests and persists the decision. */
-    @ReactMethod
-    fun rejectLink(
-        a: String,
-        b: String,
-        promise: Promise,
-    ) {
-        engine.links.reject(a, b)
-        persist()
-        promise.resolve(null)
-    }
-
-    private fun persist() {
+        if (approve) engine.links.approve(a, b) else engine.links.reject(a, b)
         File(reactApplicationContext.filesDir, LINKS_FILE).writeText(engine.links.toJson())
+        promise.resolve(null)
     }
 
     companion object {
         const val NAME = "SuperDigestEngine"
         private const val LINKS_FILE = "link-decisions.json"
         private const val ERR_IMPORT = "E_IMPORT"
+        private const val ERR_PROVIDER = "E_PROVIDER"
     }
 }

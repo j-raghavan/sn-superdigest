@@ -1,6 +1,6 @@
 # 0001: Backup-first Digest access
 
-Status: accepted
+Status: amended 2026-12-17 (see Update: live provider primary on current firmware)
 
 ## Context
 
@@ -36,3 +36,28 @@ Ratta's agreement).
   That is an acceptable trade for durability.
 - If the live provider is enabled later, it slots in behind the adapter without
   touching the rest of the code, and the near-zero-setup experience becomes real.
+
+## Update: live provider primary on current firmware
+
+Verified on the device (Chauvet E103), two of the original assumptions turned
+out not to hold:
+
+- The provider's gate is the permission
+  `com.ratta.supernote.knowledge.permission.READ_KNOWLEDGE`, whose
+  `protectionLevel` is `normal`. A normal permission is granted at install to
+  any app that declares it, with no signature match and no prompt. The earlier
+  "trusted-caller allowlist does not include the plugin host" no longer
+  describes this firmware.
+- A plugin installs as its own package with its own manifest (confirmed: a
+  sibling plugin holds `RECORD_AUDIO` from its own manifest), so SuperDigest can
+  declare `READ_KNOWLEDGE` and query
+  `content://com.ratta.supernote.knowledge.provider/knowledge` directly.
+
+So the live provider is now the **primary, automatic** source: on open,
+SuperDigest reads the live `knowledge` table (`state != 1`, newest first) and
+makes it current, with no manual export. The `.snbak` import stays as the
+**fallback** behind the same `load` seam, used when the provider is unavailable
+(older firmware, withheld permission, or a future break). The provider is
+undocumented and its schema can change on a firmware update with no changelog,
+which is exactly why the fallback is kept rather than removed. The decompiled
+column and URI details are recorded in docs/digest-backup-format.md.

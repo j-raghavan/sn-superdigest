@@ -12,6 +12,33 @@ Restore. The file lands in the `EXPORT` folder as `Supernote_<date>.snbak` and
 is moved off the device over USB, Browse and Access, email or cloud. Reading it
 needs only `FILE:READ` on shared storage.
 
+The backup is now the fallback. The primary, always-current source is the live
+provider (see Live provider below, and ADR 0001's Update); both map to the same
+normalized model.
+
+## Live provider (primary source)
+
+The Supernote Digest feature is the system app `com.ratta.supernote.knowledge`.
+Its live data is reachable through the content provider
+`content://com.ratta.supernote.knowledge.provider`, gated by the permission
+`com.ratta.supernote.knowledge.permission.READ_KNOWLEDGE` (`protectionLevel`
+normal, so granted at install to any app that declares it). SuperDigest installs
+as its own package, declares the permission in its manifest, and queries it.
+
+- URI for every digest: `content://com.ratta.supernote.knowledge.provider/knowledge`
+  (a directory query returning all rows of the `knowledge` table).
+- Live filter: `state != 1` (a row with `state` 1 is deleted). Order:
+  `last_modified_time DESC`.
+- The `knowledge` table columns are snake_case versions of the backup's
+  camelCase keys: `content`, `comment_str`, `knowledge_base_unique_attribute`,
+  `source_type`, `source_path`, `source_page`, `creation_time`,
+  `last_modified_time`, `comment_hand_write_name`, `state`. They map to the same
+  normalized `Digest` as the backup (below).
+
+This provider is undocumented and reverse-engineered from the app on the device,
+so its schema or permission could change on a firmware update with no changelog.
+That is why the `.snbak` import is kept as the fallback behind the same seam.
+
 ## Container
 
 `.snbak` is a plain ZIP archive. No custom container, no encryption. It holds:

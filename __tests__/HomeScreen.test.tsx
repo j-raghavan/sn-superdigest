@@ -1,4 +1,5 @@
 const mockAll = jest.fn();
+const mockRefresh = jest.fn();
 const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
 const mockRelated = jest.fn();
@@ -18,6 +19,7 @@ jest.mock('../src/native/host', () => ({
 jest.mock('../src/native/engine', () => ({
   engine: {
     all: () => mockAll(),
+    refresh: () => mockRefresh(),
     importBackup: (path: string) => mockImportBackup(path),
     search: (query: string) => mockSearch(query),
     related: (digest: unknown) => mockRelated(digest),
@@ -32,6 +34,7 @@ import {makeDigest, textOf} from './helpers/render';
 
 beforeEach(() => {
   mockAll.mockReset();
+  mockRefresh.mockReset().mockResolvedValue(0);
   mockImportBackup.mockReset();
   mockSearch.mockReset();
   mockRelated.mockReset();
@@ -60,6 +63,35 @@ test('shows the empty state when nothing is imported', async () => {
   mockAll.mockResolvedValue([]);
   const renderer = await render();
   expect(textOf(renderer.toJSON())).toContain('No digests imported yet');
+});
+
+test('on open it reads the live collection automatically, then lists it', async () => {
+  mockRefresh.mockResolvedValue(1);
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'a live digest', type: 'NOTE'}),
+  ]);
+
+  const content = textOf((await render()).toJSON());
+
+  expect(mockRefresh).toHaveBeenCalledTimes(1);
+  expect(content).toContain('a live digest');
+});
+
+test('when the live provider is unavailable it still renders for a backup import', async () => {
+  mockRefresh.mockRejectedValue(new Error('provider unavailable'));
+  mockAll.mockResolvedValue([]);
+  mockPickBackup.mockResolvedValue('/storage/emulated/0/EXPORT/digest.snbak');
+  mockImportBackup.mockResolvedValue(1);
+
+  const renderer = await render();
+  expect(textOf(renderer.toJSON())).toContain('No digests imported yet');
+
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-import'}).props.onPress();
+  });
+  expect(mockImportBackup).toHaveBeenCalledWith(
+    '/storage/emulated/0/EXPORT/digest.snbak',
+  );
 });
 
 test('lists imported digests grouped by category with provenance', async () => {

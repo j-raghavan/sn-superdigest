@@ -62,19 +62,23 @@ export const DEFAULT_RELATED_LIMIT = 10;
 
 type SuperDigestEngineNative = {
   getStatus(): Promise<EngineStatus>;
+  refresh(): Promise<number>;
   importBackup(path: string): Promise<number>;
   all(): Promise<Digest[]>;
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
   map(): Promise<MapNode[]>;
-  approveLink(a: string, b: string): Promise<void>;
-  rejectLink(a: string, b: string): Promise<void>;
+  decideLink(a: string, b: string, approve: boolean): Promise<void>;
 };
 
 const native = NativeModules.SuperDigestEngine as SuperDigestEngineNative;
 
 export const engine = {
   getStatus: (): Promise<EngineStatus> => native.getStatus(),
+  // Read the live Digest collection from the device, always current; resolves
+  // the number loaded. Rejects when the live provider is unavailable, and the
+  // caller falls back to importing a backup.
+  refresh: (): Promise<number> => native.refresh(),
   // Import the Digest backup at the given path; resolves the number imported.
   importBackup: (path: string): Promise<number> => native.importBackup(path),
   all: (): Promise<Digest[]> => native.all(),
@@ -89,7 +93,8 @@ export const engine = {
   map: (): Promise<MapNode[]> => native.map(),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.
   approveLink: (a: string, b: string): Promise<void> =>
-    native.approveLink(a, b),
+    native.decideLink(a, b, true),
   // Dismiss a suggested link, so it is never suggested again.
-  rejectLink: (a: string, b: string): Promise<void> => native.rejectLink(a, b),
+  rejectLink: (a: string, b: string): Promise<void> =>
+    native.decideLink(a, b, false),
 };

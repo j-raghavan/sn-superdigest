@@ -37,6 +37,36 @@ class DigestEngineTest {
     }
 
     @Test
+    fun loadMakesDigestsCurrentAndRebuildsTheIndex() {
+        val engine = DigestEngine()
+        val digests =
+            listOf(
+                digest("1", "the quick brown fox"),
+                digest("2", "lazy dog sleeps"),
+            )
+
+        engine.load(digests)
+
+        assertEquals(2, engine.status().digestCount)
+        assertEquals(listOf("the quick brown fox", "lazy dog sleeps"), engine.all().map { it.text })
+        assertEquals("the quick brown fox", engine.search("fox")[0].digest.text)
+    }
+
+    private fun digest(
+        id: String,
+        text: String,
+    ): Digest =
+        Digest(
+            id = id,
+            text = text,
+            comment = "",
+            provenance = Provenance(SourceType.NOTE, "Note/$id.note", null, id),
+            createdAt = id.toLong(),
+            modifiedAt = id.toLong(),
+            hasHandwriting = false,
+        )
+
+    @Test
     fun searchesTheDigestsItImported() {
         val engine = DigestEngine()
         engine.importBackup(

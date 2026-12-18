@@ -18,8 +18,9 @@ import DigestDetail from './DigestDetail';
 
 // The home screen ties the plugin together: browse digests by category or search
 // them, open the knowledge map of themes, drill into a theme, open a digest in
-// full, and walk its related digests. Import pulls the newest Digest backup from
-// the device's EXPORT folder.
+// full, and walk its related digests. On open it reads the live Digest
+// collection from the device automatically, so it is always current; Import is
+// the fallback that pulls a Digest backup when the live provider is unavailable.
 export default function HomeScreen(): React.JSX.Element {
   const [digests, setDigests] = useState<Digest[]>([]);
   const [busy, setBusy] = useState(false);
@@ -34,9 +35,22 @@ export default function HomeScreen(): React.JSX.Element {
     setDigests(await engine.all());
   }, []);
 
-  useEffect(() => {
-    load();
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    try {
+      await engine.refresh();
+    } catch {
+      // Live provider unavailable (older firmware, or permission withheld):
+      // keep whatever is loaded and let the user import a backup instead.
+    } finally {
+      await load();
+      setBusy(false);
+    }
   }, [load]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const onImport = useCallback(async () => {
     const path = await pickBackup();
