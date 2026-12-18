@@ -1,5 +1,5 @@
 import React, {useCallback, useMemo, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {LayoutChangeEvent, Pressable, StyleSheet, Text, View} from 'react-native';
 import {Cluster, Digest, Neighbour, engine} from '../native/engine';
 import {LayoutNode, Point, layoutTree} from '../domain/treeLayout';
 import {COLORS, RADIUS, SPACE} from './theme';
@@ -8,11 +8,14 @@ import {COLORS, RADIUS, SPACE} from './theme';
 // fans out to the themes; expanding a theme grows its digests; expanding a digest
 // grows the digests most related to it, so the tree walks the real similarity
 // graph. It lives in the bottom of the left pane and expands to full screen for
-// room. e-ink friendly: no animation, it just redraws a step larger each tap.
+// room. The whole tree is scaled to fit the pane (no scrolling, so the root is
+// always in view to collapse back from), the way sn-mindmap fits its map.
+// e-ink friendly: no animation, it just redraws to fit each tap.
 const MAX_DEPTH = 4;
 const NODE_WIDTH = 150;
 const NODE_HEIGHT = 54;
 const EDGE = 2;
+const VIEWPORT_PADDING = 12;
 
 type NodeMeta =
   | {kind: 'root'; label: string}
@@ -32,6 +35,16 @@ export default function KnowledgeTree({
 }): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [related, setRelated] = useState<Record<string, Neighbour[]>>({});
+  const [viewport, setViewport] = useState<{w: number; h: number}>({w: 0, h: 0});
+
+  const onSurfaceLayout = useCallback((event: LayoutChangeEvent) => {
+    const {width, height} = event.nativeEvent.layout;
+    setViewport(prev =>
+      prev.w === width && prev.h === height ? prev : {w: width, h: height},
+    );
+  }, []);
+
+  const onReset = useCallback(() => setExpanded(new Set()), []);
 
   const toggle = useCallback((id: string) => {
     setExpanded(prev => {
@@ -73,34 +86,55 @@ export default function KnowledgeTree({
   const {positions, width, height} = layoutTree(root);
   const edges = useMemo(() => collectEdges(root), [root]);
 
+  // Scale the whole tree to fit the measured pane (never magnify past 1:1), so
+  // it is always fully in view instead of overflowing and needing a scroll.
+  const fitScale = useMemo(() => {
+    if (viewport.w <= 0 || viewport.h <= 0) {
+      return 1;
+    }
+    const innerW = Math.max(1, viewport.w - 2 * VIEWPORT_PADDING);
+    const innerH = Math.max(1, viewport.h - 2 * VIEWPORT_PADDING);
+    return Math.min(1, innerW / Math.max(1, width), innerH / Math.max(1, height));
+  }, [viewport, width, height]);
+
   return (
     <View style={fullScreen ? styles.full : styles.panel} testID="superdigest-tree">
       <View style={styles.bar}>
         <Text style={styles.barTitle}>Knowledge map</Text>
-        <Pressable testID="superdigest-map-expand" onPress={onToggleFullScreen}>
-          <Text style={styles.barAction}>{fullScreen ? 'Minimize' : 'Expand'}</Text>
-        </Pressable>
+        <View style={styles.barActions}>
+          {expanded.size > 0 ? (
+            <Pressable testID="superdigest-map-reset" onPress={onReset}>
+              <Text style={styles.barAction}>Reset</Text>
+            </Pressable>
+          ) : null}
+          <Pressable testID="superdigest-map-expand" onPress={onToggleFullScreen}>
+            <Text style={styles.barAction}>{fullScreen ? 'Minimize' : 'Expand'}</Text>
+          </Pressable>
+        </View>
       </View>
-      <ScrollView horizontal testID="superdigest-tree-scroll">
-        <ScrollView>
-          <View style={[styles.canvas, {width, height}]}>
-            {edges.map(([from, to]) => (
-              <Elbow key={`${from}>${to}`} from={positions[from]} to={positions[to]} />
-            ))}
-            {Object.keys(positions).map(id => (
-              <Node
-                key={id}
-                id={id}
-                point={positions[id]}
-                meta={meta[id]}
-                expanded={expanded.has(id)}
-                onTheme={onTheme}
-                onDigest={onDigest}
-              />
-            ))}
-          </View>
-        </ScrollView>
-      </ScrollView>
+      <View
+        style={styles.surface}
+        testID="superdigest-tree-surface"
+        onLayout={onSurfaceLayout}>
+        <View
+          testID="superdigest-tree-canvas"
+          style={[styles.canvas, {width, height, transform: [{scale: fitScale}]}]}>
+          {edges.map(([from, to]) => (
+            <Elbow key={`${from}>${to}`} from={positions[from]} to={positions[to]} />
+          ))}
+          {Object.keys(positions).map(id => (
+            <Node
+              key={id}
+              id={id}
+              point={positions[id]}
+              meta={meta[id]}
+              expanded={expanded.has(id)}
+              onTheme={onTheme}
+              onDigest={onDigest}
+            />
+          ))}
+        </View>
+      </View>
     </View>
   );
 }
@@ -256,7 +290,14 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: COLORS.muted,
   },
-  barAction: {fontSize: 16, color: COLORS.ink, fontWeight: '600'},
+  barActions: {flexDirection: 'row'},
+  barAction: {fontSize: 16, color: COLORS.ink, fontWeight: '600', marginLeft: SPACE.md},
+  surface: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
   canvas: {position: 'relative'},
   edge: {position: 'absolute', backgroundColor: COLORS.ink},
   node: {

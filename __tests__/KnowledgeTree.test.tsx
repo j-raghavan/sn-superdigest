@@ -117,6 +117,40 @@ test('a tapped digest expands before its related digests have loaded', async () 
   expect(renderer.root.findByProps({testID: 'superdigest-tree-t0/d1/d9'})).toBeTruthy();
 });
 
+function scaleOf(renderer: ReactTestRenderer.ReactTestRenderer): number {
+  const style = renderer.root.findByProps({testID: 'superdigest-tree-canvas'}).props
+    .style as Array<{transform?: Array<{scale: number}>}>;
+  const flat = Object.assign({}, ...style) as {transform: Array<{scale: number}>};
+  return flat.transform[0].scale;
+}
+
+test('scales the tree to fit the measured pane, and resets back to the themes', async () => {
+  const renderer = await render({themes: [theme('Focus', ['1', '2', '3'])]});
+
+  // Before the pane is measured the tree renders at 1:1.
+  expect(scaleOf(renderer)).toBe(1);
+
+  // Expand the theme so the tree is taller than a small pane.
+  await tap(renderer, 'superdigest-tree-t0');
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-tree-surface'})
+      .props.onLayout({nativeEvent: {layout: {width: 200, height: 160}}});
+  });
+  // A second layout with the same size is a no-op (dedupes the state update).
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-tree-surface'})
+      .props.onLayout({nativeEvent: {layout: {width: 200, height: 160}}});
+  });
+  expect(scaleOf(renderer)).toBeLessThan(1);
+
+  // Reset collapses everything back to the themes.
+  await tap(renderer, 'superdigest-map-reset');
+  expect(renderer.root.findAllByProps({testID: 'superdigest-tree-t0/d1'})).toHaveLength(0);
+  expect(renderer.root.findAllByProps({testID: 'superdigest-map-reset'})).toHaveLength(0);
+});
+
 test('full screen offers Minimize and toggles back', async () => {
   const onToggleFullScreen = jest.fn();
   const renderer = await render({
