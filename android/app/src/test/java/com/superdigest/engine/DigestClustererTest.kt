@@ -38,7 +38,7 @@ class DigestClustererTest {
         val workCluster = byMembers.getValue(setOf("1", "2"))
         val gardenCluster = byMembers.getValue(setOf("3", "4"))
         assertTrue(workCluster.keywords.contains("deep"))
-        assertEquals(workCluster.keywords.joinToString(" "), workCluster.label)
+        assertEquals(workCluster.keywords.joinToString(", "), workCluster.label)
         assertTrue(gardenCluster.keywords.contains("gardening"))
         // The summary is the text of a representative member of the cluster.
         assertTrue(workCluster.members.any { it.text == workCluster.summary })

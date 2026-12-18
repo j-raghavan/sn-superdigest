@@ -62,6 +62,30 @@ test('draws a node per theme and opens one on tap', async () => {
   );
 });
 
+test('spreads the nodes across the measured canvas on layout', async () => {
+  mockMap.mockResolvedValue([node('deep work', 3)]);
+  const renderer = await render();
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-map'})
+      .props.onLayout({nativeEvent: {layout: {width: 1000, height: 1400}}});
+  });
+
+  const pressable = renderer.root.findByProps({
+    testID: 'superdigest-cluster-0',
+  });
+  const style = Object.assign(
+    {},
+    ...(Array.isArray(pressable.props.style)
+      ? pressable.props.style
+      : [pressable.props.style]),
+  );
+  // Centre node (x=y=0.5) on a 1000x1400 canvas, diameter 0.1*1800=180.
+  expect(style.left).toBe(500 - 90);
+  expect(style.top).toBe(700 - 90);
+});
+
 test('a theme with no label falls back to a generic name', async () => {
   mockMap.mockResolvedValue([node('', 1)]);
   expect(textOf((await render()).toJSON())).toContain('Theme');

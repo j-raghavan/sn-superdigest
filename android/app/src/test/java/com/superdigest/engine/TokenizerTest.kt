@@ -14,8 +14,18 @@ class TokenizerTest {
 
     @Test
     fun dropsTokensShorterThanTwoCharacters() {
-        // "a", "i" and "o" fall below the minimum length and are dropped.
-        assertEquals(listOf("to", "db"), Tokenizer.tokenize("a to I/O db"))
+        // "a", "i" and "o" fall below the minimum length; "to" is a stop word.
+        assertEquals(listOf("db"), Tokenizer.tokenize("a to I/O db"))
+    }
+
+    @Test
+    fun dropsCommonStopWords() {
+        // Function words carry no topic signal, so they are removed before
+        // search, similarity and the cluster labels see them.
+        assertEquals(
+            listOf("quick", "brown", "fox"),
+            Tokenizer.tokenize("The quick and the brown fox"),
+        )
     }
 
     @Test

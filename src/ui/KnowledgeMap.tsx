@@ -1,12 +1,26 @@
 import React, {useEffect, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  Dimensions,
+  LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {Cluster, MapNode, engine} from '../native/engine';
 
-const MAP_SIZE = 320;
+// Node diameter is scaled from the engine's 0..1 radius into a pixel range that
+// stays readable and tappable on the device, independent of the canvas size.
+const DIAMETER_SCALE = 1800;
+const MIN_DIAMETER = 132;
+const MAX_DIAMETER = 320;
+
+type Size = {width: number; height: number};
 
 // The cluster-first knowledge map: 5-15 theme clusters drawn at the static
 // positions the engine precomputed (no physics, e-ink friendly). A bigger theme
-// is a bigger circle; tapping one opens it.
+// is a bigger circle; tapping one opens it. The canvas fills the screen so the
+// themes spread out and their labels are readable, not crammed into a corner.
 export default function KnowledgeMap({
   onOpenCluster,
 }: {
@@ -14,6 +28,10 @@ export default function KnowledgeMap({
 }): React.JSX.Element {
   const [nodes, setNodes] = useState<MapNode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [size, setSize] = useState<Size>(() => {
+    const window = Dimensions.get('window');
+    return {width: window.width, height: window.height};
+  });
 
   useEffect(() => {
     let active = true;
@@ -27,6 +45,11 @@ export default function KnowledgeMap({
       active = false;
     };
   }, []);
+
+  const onLayout = (event: LayoutChangeEvent) => {
+    const {width, height} = event.nativeEvent.layout;
+    setSize({width, height});
+  };
 
   if (loading) {
     return (
@@ -43,9 +66,15 @@ export default function KnowledgeMap({
     );
   }
   return (
-    <View style={styles.canvas} testID="superdigest-map">
+    <View style={styles.canvas} onLayout={onLayout} testID="superdigest-map">
       {nodes.map((node, i) => (
-        <Node key={i} index={i} node={node} onOpenCluster={onOpenCluster} />
+        <Node
+          key={i}
+          index={i}
+          node={node}
+          size={size}
+          onOpenCluster={onOpenCluster}
+        />
       ))}
     </View>
   );
@@ -54,13 +83,18 @@ export default function KnowledgeMap({
 function Node({
   index,
   node,
+  size,
   onOpenCluster,
 }: {
   index: number;
   node: MapNode;
+  size: Size;
   onOpenCluster: (cluster: Cluster) => void;
 }): React.JSX.Element {
-  const diameter = Math.max(2 * node.radius * MAP_SIZE, 44);
+  const diameter = Math.min(
+    Math.max(node.radius * DIAMETER_SCALE, MIN_DIAMETER),
+    MAX_DIAMETER,
+  );
   return (
     <Pressable
       testID={`superdigest-cluster-${index}`}
@@ -71,11 +105,11 @@ function Node({
           width: diameter,
           height: diameter,
           borderRadius: diameter / 2,
-          left: node.x * MAP_SIZE - diameter / 2,
-          top: node.y * MAP_SIZE - diameter / 2,
+          left: node.x * size.width - diameter / 2,
+          top: node.y * size.height - diameter / 2,
         },
       ]}>
-      <Text style={styles.nodeLabel} numberOfLines={2}>
+      <Text style={styles.nodeLabel} numberOfLines={3}>
         {node.cluster.label || 'Theme'}
       </Text>
       <Text style={styles.nodeCount}>{node.cluster.members.length}</Text>
@@ -85,10 +119,7 @@ function Node({
 
 const styles = StyleSheet.create({
   canvas: {
-    width: MAP_SIZE,
-    height: MAP_SIZE,
-    alignSelf: 'center',
-    marginTop: 24,
+    flex: 1,
     position: 'relative',
   },
   node: {
@@ -98,10 +129,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#000000',
     backgroundColor: '#ffffff',
-    padding: 4,
+    padding: 10,
   },
-  nodeLabel: {fontSize: 11, color: '#000000', textAlign: 'center'},
-  nodeCount: {fontSize: 10, color: '#555555'},
+  nodeLabel: {
+    fontSize: 20,
+    lineHeight: 24,
+    color: '#000000',
+    textAlign: 'center',
+  },
+  nodeCount: {fontSize: 18, color: '#555555', marginTop: 4},
   message: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32},
   messageText: {fontSize: 16, color: '#555555'},
 });

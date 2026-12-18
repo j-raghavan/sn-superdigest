@@ -99,7 +99,7 @@ class DigestClusterer(
                 .take(MAX_KEYWORDS)
                 .map { it.key }
         return Cluster(
-            label = keywords.joinToString(" "),
+            label = keywords.joinToString(", "),
             keywords = keywords,
             summary = summarize(members),
             members = members,
