@@ -147,7 +147,9 @@ export default function HomeScreen(): React.JSX.Element {
       </View>
 
       <View style={styles.body}>
-        <TabStrip tabs={tabs} selectedKey={selected} onSelect={onSelectTab} />
+        <View style={styles.tabColumn}>
+          <TabStrip tabs={tabs} selectedKey={selected} onSelect={onSelectTab} />
+        </View>
         <BinderRings />
         <View style={styles.page}>
           {selected === MAP ? (
@@ -326,7 +328,8 @@ const styles = StyleSheet.create({
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
   // The binder: tab strip, ring spine, then the page.
   body: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
-  rings: {width: 30, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: SPACE.xl},
+  tabColumn: {width: 150, flexShrink: 0},
+  rings: {width: 30, flexShrink: 0, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: SPACE.xl},
   ring: {
     width: 26,
     height: 12,
