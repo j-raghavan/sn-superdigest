@@ -13,13 +13,16 @@ data class Cluster(
 
 /**
  * Clusters digests into themes by community detection over the similarity graph.
- * An edge joins two digests whose tf-idf cosine similarity is at least
- * [edgeThreshold]; communities are found by label propagation, which needs no
- * target cluster count. The pass is deterministic: nodes are visited in order
- * and, within a node, the neighbour community with the greatest total edge
- * weight wins, ties going to the lower-numbered community. Each cluster is
- * labelled by its highest-weighted tf-idf keywords, reusing the similarity
- * model's own vectors. Pure Kotlin, unit-tested on the JVM.
+ * Each digest is joined to its most similar neighbours (a k-nearest-neighbour
+ * graph) whose tf-idf cosine similarity clears [edgeThreshold], so short,
+ * vocabulary-diverse digests still connect into a handful of real themes instead
+ * of each sitting alone (an absolute threshold left almost every digest a
+ * singleton). Communities are found by label propagation, which needs no target
+ * cluster count. The pass is deterministic: nodes are visited in order and,
+ * within a node, the neighbour community with the greatest total edge weight
+ * wins, ties going to the lower-numbered community. Each cluster is labelled by
+ * its highest-weighted tf-idf keywords, reusing the similarity model's own
+ * vectors. Pure Kotlin, unit-tested on the JVM.
  */
 class DigestClusterer(
     private val digests: List<Digest>,
@@ -37,19 +40,28 @@ class DigestClusterer(
         return groupByLabel(labels).map { members -> label(members) }
     }
 
+    // A k-nearest-neighbour graph: every digest links to its few most similar
+    // peers (both directions), so the graph connects even when no pair clears a
+    // high absolute similarity. edgeThreshold is a floor that keeps unrelated
+    // digests (no shared terms, score 0) apart as their own theme.
     private fun buildGraph(): List<MutableList<Edge>> {
         val graph = List(digests.size) { mutableListOf<Edge>() }
         for (i in digests.indices) {
-            for (j in i + 1 until digests.size) {
-                val score = similarity.similarity(digests[i], digests[j])
-                if (score >= edgeThreshold) {
-                    graph[i].add(Edge(j, score))
-                    graph[j].add(Edge(i, score))
-                }
+            for (edge in nearestNeighbours(i)) {
+                graph[i].add(edge)
+                graph[edge.target].add(Edge(i, edge.weight))
             }
         }
         return graph
     }
+
+    private fun nearestNeighbours(node: Int): List<Edge> =
+        digests.indices
+            .filter { it != node }
+            .map { other -> Edge(other, similarity.similarity(digests[node], digests[other])) }
+            .filter { it.weight > edgeThreshold }
+            .sortedWith(compareByDescending<Edge> { it.weight }.thenBy { it.target })
+            .take(NEIGHBOURS)
 
     private fun propagate(neighbours: List<List<Edge>>): IntArray {
         val community = IntArray(digests.size) { it }
@@ -94,16 +106,35 @@ class DigestClusterer(
             }
         }
         val keywords =
-            weightByTerm.entries
-                .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
-                .take(MAX_KEYWORDS)
-                .map { it.key }
+            cleanKeywords(
+                weightByTerm.entries
+                    .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
+                    .map { it.key },
+            )
+        val label =
+            keywords.take(LABEL_KEYWORDS).joinToString(" · ") { word ->
+                word.substring(0, 1).uppercase() + word.substring(1)
+            }
         return Cluster(
-            label = keywords.joinToString(", "),
+            label = label,
             keywords = keywords,
             summary = summarize(members),
             members = members,
         )
+    }
+
+    // The strongest, most distinctive terms for a theme's name: drop numbers and
+    // near-duplicate word forms (keep "embedding", not also "embeddings"),
+    // keeping the highest-weighted few in order.
+    private fun cleanKeywords(ranked: List<String>): List<String> {
+        val kept = mutableListOf<String>()
+        val stems = mutableSetOf<String>()
+        for (term in ranked) {
+            if (kept.size < MAX_KEYWORDS && !term.first().isDigit() && stems.add(term.take(STEM_LENGTH))) {
+                kept.add(term)
+            }
+        }
+        return kept
     }
 
     // The text of the cluster's most representative digest (the one most similar
@@ -123,9 +154,12 @@ class DigestClusterer(
     }
 
     companion object {
-        const val DEFAULT_EDGE_THRESHOLD = 0.1
+        const val DEFAULT_EDGE_THRESHOLD = 0.0
+        private const val NEIGHBOURS = 4
         private const val MAX_ITERATIONS = 10
         private const val MAX_KEYWORDS = 3
+        private const val LABEL_KEYWORDS = 2
+        private const val STEM_LENGTH = 5
         private const val SUMMARY_CHARS = 140
     }
 }

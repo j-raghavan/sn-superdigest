@@ -1,6 +1,7 @@
 package com.superdigest.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,7 +39,8 @@ class DigestClustererTest {
         val workCluster = byMembers.getValue(setOf("1", "2"))
         val gardenCluster = byMembers.getValue(setOf("3", "4"))
         assertTrue(workCluster.keywords.contains("deep"))
-        assertEquals(workCluster.keywords.joinToString(", "), workCluster.label)
+        // The label is the top keywords, Title Case, joined with a middot.
+        assertEquals("Deep · Focus", workCluster.label)
         assertTrue(gardenCluster.keywords.contains("gardening"))
         // The summary is the text of a representative member of the cluster.
         assertTrue(workCluster.members.any { it.text == workCluster.summary })
@@ -68,6 +70,23 @@ class DigestClustererTest {
         val lonely = clusters.single { it.members.size == 1 }
         assertEquals("3", lonely.members.first().id)
         assertTrue(lonely.keywords.contains("lonely"))
+    }
+
+    @Test
+    fun labelsDropNumbersAndDuplicateWordForms() {
+        val digests =
+            listOf(
+                digest("1", "embedding embeddings vector 2025 similarity"),
+                digest("2", "embedding embeddings vector 2025 search"),
+            )
+
+        val cluster = clusterer(digests).cluster().first { it.members.size == 2 }
+
+        // No purely numeric keyword survives, and only one of embedding/embeddings.
+        assertFalse(cluster.keywords.any { it.first().isDigit() })
+        assertEquals(1, cluster.keywords.count { it.startsWith("embedding") })
+        assertTrue(cluster.label.first().isUpperCase())
+        assertFalse(cluster.label.contains(","))
     }
 
     @Test
