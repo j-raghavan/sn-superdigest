@@ -385,13 +385,13 @@ test('toggles between two-column and single-column reading', async () => {
   const renderer = await render();
 
   // Starts in two columns, offering the switch to one.
-  expect(textOf(renderer.toJSON())).toContain('One column');
+  expect(textOf(renderer.toJSON())).toContain('Switch to one column');
 
   await tap(renderer, 'superdigest-columns');
-  expect(textOf(renderer.toJSON())).toContain('Two columns');
+  expect(textOf(renderer.toJSON())).toContain('Switch to two columns');
 
   await tap(renderer, 'superdigest-columns');
-  expect(textOf(renderer.toJSON())).toContain('One column');
+  expect(textOf(renderer.toJSON())).toContain('Switch to one column');
 });
 
 test('searching shows ranked matches and hides the browse list', async () => {
