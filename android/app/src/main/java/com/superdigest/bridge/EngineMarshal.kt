@@ -63,6 +63,7 @@ internal object EngineMarshal {
                     cluster(view.cluster).apply {
                         putString("signature", view.signature)
                         putBoolean("pinned", view.pinned)
+                        putBoolean("merged", view.merged)
                     },
                 )
             }

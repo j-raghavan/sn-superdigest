@@ -123,19 +123,34 @@ class DigestEngine {
 
     /**
      * The themes as the UI sees them, in the canonical order the tabs, map and
-     * graph share: the user's pinned themes first, then biggest first. Each view
-     * carries a stable signature (for rename/pin) and the user's custom name when
-     * set. The tab strip shows every theme (scrolling as the index for a large
-     * collection); the map and graph cap the visual at [MapLayout.MAX_NODES].
+     * graph share: the user's pinned themes first, then biggest first. Themes the
+     * user merged are folded into one, keyed by the group's representative
+     * signature. Each view carries a stable signature (for rename/pin/merge) and
+     * the user's custom name when set. The tab strip shows every theme (scrolling
+     * as the index for a large collection); the map and graph cap the visual at
+     * [MapLayout.MAX_NODES].
      */
-    fun themeViews(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<ThemeView> =
-        clusters(edgeThreshold)
-            .map { cluster -> ThemeView(cluster, signatureOf(cluster), themeChoices.isPinned(signatureOf(cluster))) }
-            .sortedWith(compareByDescending<ThemeView> { it.pinned }.thenByDescending { it.cluster.members.size })
-            .map { view ->
-                val name = themeChoices.nameOf(view.signature)
-                if (name != null) view.copy(cluster = view.cluster.copy(label = name)) else view
-            }
+    fun themeViews(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<ThemeView> {
+        val grouped = LinkedHashMap<String, MutableList<Cluster>>()
+        clusters(edgeThreshold).forEach { cluster ->
+            grouped.getOrPut(themeChoices.rootOf(signatureOf(cluster))) { mutableListOf() }.add(cluster)
+        }
+        return grouped
+            .map { (identity, parts) ->
+                val theme = if (parts.size == 1) parts.first() else combineThemes(parts)
+                val named = themeChoices.nameOf(identity)
+                val labelled = if (named != null) theme.copy(label = named) else theme
+                ThemeView(labelled, identity, themeChoices.isPinned(identity), parts.size > 1)
+            }.sortedWith(compareByDescending<ThemeView> { it.pinned }.thenByDescending { it.cluster.members.size })
+    }
+
+    private fun combineThemes(parts: List<Cluster>): Cluster =
+        Cluster(
+            label = parts.joinToString(" + ") { it.label },
+            keywords = parts.flatMap { it.keywords }.distinct(),
+            summary = parts.first().summary,
+            members = parts.flatMap { it.members }.distinctBy { it.id },
+        )
 
     /** The themes' clusters in the canonical order, labels already the user's custom names. */
     fun themesBySize(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> =

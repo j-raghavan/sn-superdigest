@@ -3,6 +3,7 @@ package com.superdigest.engine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -12,17 +13,22 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * The user's choices about the automatic themes: a custom name for a theme, and
- * whether it is pinned (kept first and never dropped by the map's node cap). A
- * theme is identified by a stable signature derived from its keywords, not its
- * position or its displayed name, so a choice re-applies after reclustering as
- * long as the theme's keywords are the same. Pure Kotlin; it serializes to JSON
- * so the device can persist it and load it back the same way, alongside the link
- * decisions. See [DigestEngine.themeViews].
+ * The user's choices about the automatic themes: a custom name for a theme,
+ * whether it is pinned (kept first and never dropped by the map's node cap), and
+ * which themes are merged into one. A theme is identified by a stable signature
+ * derived from its keywords, not its position or its displayed name, so a choice
+ * re-applies after reclustering as long as the theme's keywords are the same; a
+ * merged theme is identified by the smallest signature in its group. Pure Kotlin;
+ * it serializes to JSON so the device can persist it and load it back the same
+ * way, alongside the link decisions. See [DigestEngine.themeViews].
+ *
+ * A small method per choice and its lookups, so its function count is by design.
  */
+@Suppress("TooManyFunctions")
 class ThemeDecisions {
     private val names = HashMap<String, String>()
     private val pinned = LinkedHashSet<String>()
+    private val merges = mutableListOf<MutableSet<String>>()
 
     /** Set a custom name for the theme with [signature]; a blank name clears it. */
     fun rename(
@@ -47,11 +53,47 @@ class ThemeDecisions {
     /** Whether the theme with [signature] is pinned. */
     fun isPinned(signature: String): Boolean = signature in pinned
 
+    /** Merge the themes with signatures [a] and [b] into one group. */
+    fun merge(
+        a: String,
+        b: String,
+    ) {
+        if (a == b) return
+        val groupA = groupContaining(a)
+        val groupB = groupContaining(b)
+        when {
+            groupA != null && groupB != null && groupA !== groupB -> {
+                groupA.addAll(groupB)
+                merges.remove(groupB)
+            }
+            groupA != null && groupB == null -> groupA.add(b)
+            groupA == null && groupB != null -> groupB.add(a)
+            groupA == null && groupB == null -> merges.add(mutableSetOf(a, b))
+            else -> Unit
+        }
+    }
+
+    /** Break up the merge group that contains [signature], if any. */
+    fun unmerge(signature: String) {
+        groupContaining(signature)?.let { merges.remove(it) }
+    }
+
+    /** The whole merge group [signature] belongs to (two or more signatures), or null. */
+    fun groupOf(signature: String): Set<String>? = groupContaining(signature)?.toSet()
+
+    /** The representative of [signature]'s merge group (the smallest signature), or [signature]. */
+    fun rootOf(signature: String): String = groupContaining(signature)?.minOrNull() ?: signature
+
+    private fun groupContaining(signature: String): MutableSet<String>? = merges.firstOrNull { signature in it }
+
     fun toJson(): String {
         val obj =
             buildJsonObject {
                 putJsonObject("names") { names.toSortedMap().forEach { (key, value) -> put(key, value) } }
                 putJsonArray("pinned") { pinned.forEach { add(it) } }
+                putJsonArray("merges") {
+                    merges.forEach { group -> addJsonArray { group.sorted().forEach { add(it) } } }
+                }
             }
         return Json.encodeToString(JsonObject.serializer(), obj)
     }
@@ -60,17 +102,29 @@ class ThemeDecisions {
         val obj = Json.parseToJsonElement(serialized).jsonObject
         names.clear()
         pinned.clear()
-        obj["names"]?.jsonObject?.forEach { (key, value) -> names[key] = value.jsonPrimitive.content }
-        obj["pinned"]?.jsonArray?.forEach { pinned.add(it.jsonPrimitive.content) }
+        merges.clear()
+        obj["names"]?.let { element ->
+            element.jsonObject.forEach { (key, value) -> names[key] = value.jsonPrimitive.content }
+        }
+        obj["pinned"]?.let { element ->
+            element.jsonArray.forEach { pinned.add(it.jsonPrimitive.content) }
+        }
+        obj["merges"]?.let { element ->
+            element.jsonArray.forEach { group ->
+                merges.add(group.jsonArray.map { it.jsonPrimitive.content }.toMutableSet())
+            }
+        }
     }
 }
 
 /**
  * A theme as the UI sees it: the cluster (its label already the custom name when
- * renamed), its stable signature (for rename/pin), and whether it is pinned.
+ * renamed), its stable signature (for rename/pin/merge), whether it is pinned,
+ * and whether it is a merge of two or more themes (so the UI can offer Unmerge).
  */
 data class ThemeView(
     val cluster: Cluster,
     val signature: String,
     val pinned: Boolean,
+    val merged: Boolean,
 )

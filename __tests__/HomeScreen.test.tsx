@@ -8,6 +8,8 @@ const mockThemes = jest.fn();
 const mockThemeGraph = jest.fn();
 const mockRenameTheme = jest.fn();
 const mockPinTheme = jest.fn();
+const mockMergeThemes = jest.fn();
+const mockUnmergeTheme = jest.fn();
 const mockExport = jest.fn();
 const mockPickBackup = jest.fn();
 const mockOpenSource = jest.fn();
@@ -34,6 +36,8 @@ jest.mock('../src/native/engine', () => ({
     renameTheme: (signature: string, name: string) =>
       mockRenameTheme(signature, name),
     pinTheme: (signature: string, pin: boolean) => mockPinTheme(signature, pin),
+    mergeThemes: (a: string, b: string) => mockMergeThemes(a, b),
+    unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
   },
 }));
@@ -54,6 +58,8 @@ beforeEach(() => {
   mockThemeGraph.mockReset().mockResolvedValue({themes: [], links: []});
   mockRenameTheme.mockReset().mockResolvedValue(undefined);
   mockPinTheme.mockReset().mockResolvedValue(undefined);
+  mockMergeThemes.mockReset().mockResolvedValue(undefined);
+  mockUnmergeTheme.mockReset().mockResolvedValue(undefined);
   mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
   mockPickBackup.mockReset();
   mockOpenSource.mockReset().mockResolvedValue(true);
@@ -460,6 +466,7 @@ function themeFixture(overrides: Record<string, unknown>) {
     label: 'Focus',
     signature: 'sig-focus',
     pinned: false,
+    merged: false,
     keywords: ['focus'],
     summary: 'deep work is valuable',
     members: [makeDigest({id: '1', text: 'deep work is valuable'})],
@@ -549,5 +556,84 @@ test('pinning falls back to the All tab when the theme is gone after a reload', 
 
   await tap(renderer, 'superdigest-theme-pin');
   expect(mockPinTheme).toHaveBeenCalledWith('sig-focus', true);
+  expect(textOf(renderer.toJSON())).toContain('All digests');
+});
+
+test('merging a theme folds in another, then the merged theme can be unmerged', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable'}),
+    makeDigest({id: '2', text: 'gardening in spring'}),
+  ]);
+  const focus = themeFixture({});
+  const garden = themeFixture({label: 'Garden', signature: 'sig-garden'});
+  const mergedView = themeFixture({
+    label: 'Focus + Garden',
+    signature: 'sig-focus',
+    merged: true,
+  });
+  mockThemes
+    .mockResolvedValueOnce([focus, garden])
+    .mockResolvedValueOnce([mergedView])
+    .mockResolvedValueOnce([focus, garden]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-theme-0');
+
+  // Open the merge picker and choose the other theme.
+  await tap(renderer, 'superdigest-theme-merge');
+  await tap(renderer, 'superdigest-theme-merge-sig-garden');
+  expect(mockMergeThemes).toHaveBeenCalledWith('sig-focus', 'sig-garden');
+  expect(textOf(renderer.toJSON())).toContain('Focus + Garden');
+
+  // A merged theme offers Unmerge instead of Merge.
+  await tap(renderer, 'superdigest-theme-unmerge');
+  expect(mockUnmergeTheme).toHaveBeenCalledWith('sig-focus');
+});
+
+test('cancelling the merge picker returns to the theme controls', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable'}),
+    makeDigest({id: '2', text: 'gardening in spring'}),
+  ]);
+  mockThemes.mockResolvedValue([
+    themeFixture({}),
+    // An unlabelled theme falls back to "Theme" in the merge picker.
+    themeFixture({label: '', signature: 'sig-garden'}),
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-theme-0');
+
+  await tap(renderer, 'superdigest-theme-merge');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-merge-list'}),
+  ).not.toHaveLength(0);
+
+  await tap(renderer, 'superdigest-theme-merge-cancel');
+  expect(mockMergeThemes).not.toHaveBeenCalled();
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-merge'}),
+  ).not.toHaveLength(0);
+});
+
+test('merging falls back to the All tab when the merged theme is gone after a reload', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable'}),
+    makeDigest({id: '2', text: 'gardening in spring'}),
+  ]);
+  mockThemes
+    .mockResolvedValueOnce([
+      themeFixture({}),
+      themeFixture({label: 'Garden', signature: 'sig-garden'}),
+    ])
+    .mockResolvedValueOnce([]);
+
+  // Merge from the second theme (its signature sorts after the first), which
+  // also exercises picking the smaller signature as the merged identity.
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-theme-1');
+  await tap(renderer, 'superdigest-theme-merge');
+  await tap(renderer, 'superdigest-theme-merge-sig-focus');
+  expect(mockMergeThemes).toHaveBeenCalledWith('sig-garden', 'sig-focus');
   expect(textOf(renderer.toJSON())).toContain('All digests');
 });

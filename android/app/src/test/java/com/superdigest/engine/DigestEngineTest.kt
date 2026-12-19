@@ -188,6 +188,37 @@ class DigestEngineTest {
     }
 
     @Test
+    fun mergesAndUnmergesThemes() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"deep work focus concentration","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"deep work focus attention","sourcePath":"Note/b.note","creationTime":2},
+                      {"content":"gardening tomatoes soil spring","sourcePath":"Note/c.note","creationTime":3}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val before = engine.themeViews()
+        assertEquals(2, before.size)
+
+        // Merge the two themes into one; its members are the union of both.
+        engine.themeChoices.merge(before[0].signature, before[1].signature)
+        val merged = engine.themeViews()
+        assertEquals(1, merged.size)
+        val one = merged.first()
+        assertTrue(one.merged)
+        assertEquals(3, one.cluster.members.size)
+
+        // Unmerging restores the two separate themes.
+        engine.themeChoices.unmerge(one.signature)
+        assertEquals(2, engine.themeViews().size)
+    }
+
+    @Test
     fun exportsAsMarkdownAndAsJson() {
         val engine = DigestEngine()
         engine.load(listOf(digest("1", "one note")))

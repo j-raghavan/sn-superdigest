@@ -22,6 +22,8 @@ jest.mock('react-native', () => ({
       renameTheme: (signature: string, name: string) =>
         mockRenameTheme(signature, name),
       pinTheme: (signature: string, pin: boolean) => mockPinTheme(signature, pin),
+      mergeThemes: (a: string, b: string) => mockMergeThemes(a, b),
+      unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
       export: (asMarkdown: boolean) => mockExport(asMarkdown),
     },
   },
@@ -33,6 +35,8 @@ const mockThemeGraph = jest.fn();
 const mockDecideLink = jest.fn();
 const mockRenameTheme = jest.fn();
 const mockPinTheme = jest.fn();
+const mockMergeThemes = jest.fn();
+const mockUnmergeTheme = jest.fn();
 const mockExport = jest.fn();
 
 import {
@@ -68,6 +72,8 @@ beforeEach(() => {
     mockDecideLink,
     mockRenameTheme,
     mockPinTheme,
+    mockMergeThemes,
+    mockUnmergeTheme,
     mockExport,
   ].forEach(m => m.mockReset());
 });
@@ -138,6 +144,18 @@ test('pinTheme forwards the signature and pin flag', async () => {
   mockPinTheme.mockResolvedValue(undefined);
   await engine.pinTheme('sig', true);
   expect(mockPinTheme).toHaveBeenCalledWith('sig', true);
+});
+
+test('mergeThemes forwards both signatures', async () => {
+  mockMergeThemes.mockResolvedValue(undefined);
+  await engine.mergeThemes('a', 'b');
+  expect(mockMergeThemes).toHaveBeenCalledWith('a', 'b');
+});
+
+test('unmergeTheme forwards the signature', async () => {
+  mockUnmergeTheme.mockResolvedValue(undefined);
+  await engine.unmergeTheme('a');
+  expect(mockUnmergeTheme).toHaveBeenCalledWith('a');
 });
 
 test('themeGraph forwards to the native module', async () => {

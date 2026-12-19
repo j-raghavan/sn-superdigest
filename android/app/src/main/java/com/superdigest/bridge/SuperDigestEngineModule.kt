@@ -155,6 +155,29 @@ class SuperDigestEngineModule(
         promise.resolve(null)
     }
 
+    /** Merges the themes with signatures [a] and [b] into one, persists it, and resolves. */
+    @ReactMethod
+    fun mergeThemes(
+        a: String,
+        b: String,
+        promise: Promise,
+    ) {
+        engine.themeChoices.merge(a, b)
+        File(reactApplicationContext.filesDir, THEMES_FILE).writeText(engine.themeChoices.toJson())
+        promise.resolve(null)
+    }
+
+    /** Breaks up the merge group that contains [signature], persists it, and resolves. */
+    @ReactMethod
+    fun unmergeTheme(
+        signature: String,
+        promise: Promise,
+    ) {
+        engine.themeChoices.unmerge(signature)
+        File(reactApplicationContext.filesDir, THEMES_FILE).writeText(engine.themeChoices.toJson())
+        promise.resolve(null)
+    }
+
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
     @ReactMethod
     fun themeGraph(promise: Promise) {

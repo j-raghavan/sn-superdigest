@@ -110,6 +110,34 @@ export default function HomeScreen(): React.JSX.Element {
     setSelected(index >= 0 ? `theme-${index}` : ALL);
   }, []);
 
+  // Merging folds two themes into one whose identity is the smaller signature, so
+  // we land on the merged theme. Unmerging splits them; the part that kept the
+  // group's identity (that smaller signature) is where we land.
+  const reselectBySignature = useCallback((list: Theme[], signature: string) => {
+    const index = list.findIndex(theme => theme.signature === signature);
+    setSelected(index >= 0 ? `theme-${index}` : ALL);
+  }, []);
+
+  const onMergeTheme = useCallback(
+    async (a: string, b: string) => {
+      await engine.mergeThemes(a, b);
+      const next = await engine.themes();
+      setThemes(next);
+      reselectBySignature(next, a < b ? a : b);
+    },
+    [reselectBySignature],
+  );
+
+  const onUnmergeTheme = useCallback(
+    async (signature: string) => {
+      await engine.unmergeTheme(signature);
+      const next = await engine.themes();
+      setThemes(next);
+      reselectBySignature(next, signature);
+    },
+    [reselectBySignature],
+  );
+
   const onSearch = useCallback(async (text: string) => {
     setQuery(text);
     if (text.trim() === '') {
@@ -252,8 +280,11 @@ export default function HomeScreen(): React.JSX.Element {
               onToggleColumns={() => setColumns(c => (c === 2 ? 1 : 2))}
               onSearch={onSearch}
               onOpen={setDetail}
+              themes={themes}
               onRenameTheme={onRenameTheme}
               onPinTheme={onPinTheme}
+              onMergeTheme={onMergeTheme}
+              onUnmergeTheme={onUnmergeTheme}
             />
           )}
         </View>
@@ -271,8 +302,11 @@ function Page({
   onToggleColumns,
   onSearch,
   onOpen,
+  themes,
   onRenameTheme,
   onPinTheme,
+  onMergeTheme,
+  onUnmergeTheme,
 }: {
   digests: Digest[];
   theme: Theme | undefined;
@@ -282,19 +316,29 @@ function Page({
   onToggleColumns: () => void;
   onSearch: (text: string) => void;
   onOpen: (digest: Digest) => void;
+  themes: Theme[];
   onRenameTheme: (signature: string, name: string) => void;
   onPinTheme: (signature: string, pin: boolean) => void;
+  onMergeTheme: (a: string, b: string) => void;
+  onUnmergeTheme: (signature: string) => void;
 }): React.JSX.Element {
   const searching = query.trim() !== '';
   const title = searching ? 'Search' : theme ? theme.label || 'Theme' : 'All digests';
   const total = searching ? results.length : theme ? theme.members.length : digests.length;
   const summary = !searching && theme ? theme.summary : '';
+  const otherThemes = theme
+    ? themes.filter(other => other.signature !== theme.signature)
+    : [];
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  // Leave rename mode whenever the shown theme changes (switching tabs).
+  const [merging, setMerging] = useState(false);
+  // Leave rename and merge modes whenever the shown theme changes (switching tabs).
   const signature = theme?.signature;
-  useEffect(() => setEditing(false), [signature]);
+  useEffect(() => {
+    setEditing(false);
+    setMerging(false);
+  }, [signature]);
 
   return (
     <ScrollView testID="superdigest-list" style={styles.list}>
@@ -354,6 +398,31 @@ function Page({
                 <Text style={styles.themeAction}>Cancel</Text>
               </Pressable>
             </>
+          ) : merging ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              testID="superdigest-theme-merge-list">
+              <Text style={styles.themeMergeLabel}>Merge into</Text>
+              {otherThemes.map(other => (
+                <Pressable
+                  key={other.signature}
+                  testID={`superdigest-theme-merge-${other.signature}`}
+                  onPress={() => {
+                    onMergeTheme(theme.signature, other.signature);
+                    setMerging(false);
+                  }}>
+                  <Text style={styles.themeAction} numberOfLines={1}>
+                    {other.label || 'Theme'}
+                  </Text>
+                </Pressable>
+              ))}
+              <Pressable
+                testID="superdigest-theme-merge-cancel"
+                onPress={() => setMerging(false)}>
+                <Text style={styles.themeAction}>Cancel</Text>
+              </Pressable>
+            </ScrollView>
           ) : (
             <>
               <Pressable
@@ -371,6 +440,19 @@ function Page({
                   {theme.pinned ? 'Pinned' : 'Pin'}
                 </Text>
               </Pressable>
+              {theme.merged ? (
+                <Pressable
+                  testID="superdigest-theme-unmerge"
+                  onPress={() => onUnmergeTheme(theme.signature)}>
+                  <Text style={styles.themeAction}>Unmerge</Text>
+                </Pressable>
+              ) : otherThemes.length > 0 ? (
+                <Pressable
+                  testID="superdigest-theme-merge"
+                  onPress={() => setMerging(true)}>
+                  <Text style={styles.themeAction}>Merge</Text>
+                </Pressable>
+              ) : null}
             </>
           )}
         </View>
@@ -603,6 +685,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: COLORS.muted,
     fontWeight: '600',
+  },
+  themeMergeLabel: {
+    marginRight: SPACE.lg,
+    fontSize: 15,
+    color: COLORS.muted,
   },
   themeNameInput: {
     flex: 1,

@@ -27,10 +27,61 @@ class ThemeDecisionsTest {
     }
 
     @Test
+    fun mergesTwoUnmergedThemesUnderTheSmallestSignature() {
+        val decisions = ThemeDecisions()
+        decisions.merge("b", "a")
+        assertEquals(setOf("a", "b"), decisions.groupOf("a"))
+        assertEquals(setOf("a", "b"), decisions.groupOf("b"))
+        // The representative is the smallest signature in the group.
+        assertEquals("a", decisions.rootOf("b"))
+        assertEquals("a", decisions.rootOf("a"))
+    }
+
+    @Test
+    fun mergingIgnoresSelfAndIsIdempotent() {
+        val decisions = ThemeDecisions()
+        decisions.merge("a", "a")
+        assertNull(decisions.groupOf("a"))
+        decisions.merge("a", "b")
+        decisions.merge("a", "b")
+        assertEquals(setOf("a", "b"), decisions.groupOf("a"))
+    }
+
+    @Test
+    fun mergingAddsToAnExistingGroupFromEitherSide() {
+        val decisions = ThemeDecisions()
+        decisions.merge("b", "c")
+        decisions.merge("b", "a")
+        assertEquals(setOf("a", "b", "c"), decisions.groupOf("c"))
+        decisions.merge("z", "a")
+        assertEquals(setOf("a", "b", "c", "z"), decisions.groupOf("z"))
+    }
+
+    @Test
+    fun mergingTwoExistingGroupsUnionsThem() {
+        val decisions = ThemeDecisions()
+        decisions.merge("a", "b")
+        decisions.merge("c", "d")
+        decisions.merge("a", "c")
+        assertEquals(setOf("a", "b", "c", "d"), decisions.groupOf("d"))
+    }
+
+    @Test
+    fun unmergeBreaksUpTheGroupAndIgnoresAnUnknownSignature() {
+        val decisions = ThemeDecisions()
+        decisions.merge("a", "b")
+        decisions.unmerge("a")
+        assertNull(decisions.groupOf("a"))
+        assertEquals("a", decisions.rootOf("a"))
+        decisions.unmerge("nope")
+    }
+
+    @Test
     fun roundTripsThroughJson() {
         val decisions = ThemeDecisions()
         decisions.rename("a", "Alpha")
         decisions.pin("b", true)
+        decisions.merge("m1", "m2")
 
         val restored = ThemeDecisions()
         restored.load(decisions.toJson())
@@ -38,6 +89,7 @@ class ThemeDecisionsTest {
         assertEquals("Alpha", restored.nameOf("a"))
         assertTrue(restored.isPinned("b"))
         assertNull(restored.nameOf("b"))
+        assertEquals(setOf("m1", "m2"), restored.groupOf("m1"))
     }
 
     @Test
@@ -45,13 +97,16 @@ class ThemeDecisionsTest {
         val decisions = ThemeDecisions()
         decisions.rename("old", "Old")
         decisions.pin("oldpin", true)
+        decisions.merge("oldm1", "oldm2")
 
-        decisions.load("""{"names":{"new":"New"},"pinned":["newpin"]}""")
+        decisions.load("""{"names":{"new":"New"},"pinned":["newpin"],"merges":[["n1","n2"]]}""")
 
         assertNull(decisions.nameOf("old"))
         assertFalse(decisions.isPinned("oldpin"))
+        assertNull(decisions.groupOf("oldm1"))
         assertEquals("New", decisions.nameOf("new"))
         assertTrue(decisions.isPinned("newpin"))
+        assertEquals(setOf("n1", "n2"), decisions.groupOf("n2"))
     }
 
     @Test
@@ -60,5 +115,6 @@ class ThemeDecisionsTest {
         decisions.load("{}")
         assertNull(decisions.nameOf("x"))
         assertFalse(decisions.isPinned("x"))
+        assertNull(decisions.groupOf("x"))
     }
 }

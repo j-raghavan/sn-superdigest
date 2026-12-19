@@ -47,9 +47,14 @@ export type Cluster = {
   members: Digest[];
 };
 
-// A theme as the UI shows it: a cluster with a stable signature (for rename and
-// pin, so a choice survives reclustering) and whether the user has pinned it.
-export type Theme = Cluster & {signature: string; pinned: boolean};
+// A theme as the UI shows it: a cluster with a stable signature (for rename,
+// pin and merge, so a choice survives reclustering), whether the user has pinned
+// it, and whether it is a merge of two or more themes.
+export type Theme = Cluster & {
+  signature: string;
+  pinned: boolean;
+  merged: boolean;
+};
 
 // A theme placed on the knowledge map: position and radius are 0..1.
 export type MapNode = {
@@ -96,6 +101,8 @@ type SuperDigestEngineNative = {
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
   renameTheme(signature: string, name: string): Promise<void>;
   pinTheme(signature: string, pin: boolean): Promise<void>;
+  mergeThemes(a: string, b: string): Promise<void>;
+  unmergeTheme(signature: string): Promise<void>;
   export(asMarkdown: boolean): Promise<string>;
 };
 
@@ -131,6 +138,12 @@ export const engine = {
   // Pin or unpin a theme, so it stays first and is never dropped by the map's cap.
   pinTheme: (signature: string, pin: boolean): Promise<void> =>
     native.pinTheme(signature, pin),
+  // Merge two themes into one, keyed by signature so the merge survives reclustering.
+  mergeThemes: (a: string, b: string): Promise<void> =>
+    native.mergeThemes(a, b),
+  // Break up a merged theme back into its parts.
+  unmergeTheme: (signature: string): Promise<void> =>
+    native.unmergeTheme(signature),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.
   approveLink: (a: string, b: string): Promise<void> =>
     native.decideLink(a, b, true),
