@@ -378,6 +378,18 @@ test('selecting the All tab returns to the grouped browse list', async () => {
   expect(content).toContain('a plain note');
 });
 
+test('the clear button empties the query and returns to the browse list', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'kept note', type: 'NOTE'})]);
+  mockSearch.mockResolvedValue([]);
+  const renderer = await render();
+
+  await type(renderer, 'zzz');
+  expect(textOf(renderer.toJSON())).toContain('No matches');
+
+  await tap(renderer, 'superdigest-search-clear');
+  expect(textOf(renderer.toJSON())).toContain('kept note');
+});
+
 test('clearing the query returns to the browse list', async () => {
   mockAll.mockResolvedValue([
     makeDigest({id: '1', text: 'kept note', type: 'NOTE'}),

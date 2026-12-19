@@ -247,14 +247,24 @@ function Page({
 
   return (
     <ScrollView testID="superdigest-list" style={styles.list}>
-      <TextInput
-        testID="superdigest-search"
-        style={styles.search}
-        placeholder="Search digests"
-        placeholderTextColor={COLORS.muted}
-        value={query}
-        onChangeText={onSearch}
-      />
+      <View style={styles.searchRow}>
+        <TextInput
+          testID="superdigest-search"
+          style={styles.search}
+          placeholder="Search digests"
+          placeholderTextColor={COLORS.muted}
+          value={query}
+          onChangeText={onSearch}
+        />
+        {query !== '' ? (
+          <Pressable
+            testID="superdigest-search-clear"
+            style={styles.searchClear}
+            onPress={() => onSearch('')}>
+            <Text style={styles.searchClearText}>Clear</Text>
+          </Pressable>
+        ) : null}
+      </View>
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle} numberOfLines={1}>
           {title}
@@ -440,9 +450,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   list: {flex: 1},
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: SPACE.lg,
+    marginTop: SPACE.lg,
+  },
   search: {
-    margin: SPACE.lg,
-    marginBottom: 0,
+    flex: 1,
     paddingHorizontal: SPACE.md,
     paddingVertical: SPACE.sm,
     borderWidth: 1,
@@ -451,6 +466,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: COLORS.ink,
   },
+  searchClear: {marginLeft: SPACE.md, paddingVertical: SPACE.sm},
+  searchClearText: {fontSize: 15, color: COLORS.ink, fontWeight: '600'},
   pageHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',
