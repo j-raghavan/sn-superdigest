@@ -125,6 +125,8 @@ type SuperDigestEngineNative = {
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
   setLinkType(a: string, b: string, type: string): Promise<void>;
   exportResearch(): Promise<string>;
+  helpSeen(): Promise<boolean>;
+  markHelpSeen(): Promise<void>;
   renameTheme(signature: string, name: string): Promise<void>;
   pinTheme(signature: string, pin: boolean): Promise<void>;
   mergeThemes(a: string, b: string): Promise<void>;
@@ -192,4 +194,8 @@ export const engine = {
   // Write a research document (themes with their passages and the confirmed
   // connections between them); resolves the file's path on the device.
   exportResearch: (): Promise<string> => native.exportResearch(),
+  // Whether the user has already seen the first-run help overlay.
+  helpSeen: (): Promise<boolean> => native.helpSeen(),
+  // Remember that the user has seen the help overlay.
+  markHelpSeen: (): Promise<void> => native.markHelpSeen(),
 };

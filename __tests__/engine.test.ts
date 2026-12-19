@@ -32,6 +32,8 @@ jest.mock('react-native', () => ({
       unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
       export: (asMarkdown: boolean) => mockExport(asMarkdown),
       exportResearch: () => mockExportResearch(),
+      helpSeen: () => mockHelpSeen(),
+      markHelpSeen: () => mockMarkHelpSeen(),
     },
   },
 }));
@@ -47,6 +49,8 @@ const mockMergeThemes = jest.fn();
 const mockUnmergeTheme = jest.fn();
 const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
+const mockHelpSeen = jest.fn();
+const mockMarkHelpSeen = jest.fn();
 
 import {
   DEFAULT_FLASHCARDS,
@@ -90,6 +94,8 @@ beforeEach(() => {
     mockUnmergeTheme,
     mockExport,
     mockExportResearch,
+    mockHelpSeen,
+    mockMarkHelpSeen,
   ].forEach(m => m.mockReset());
 });
 
@@ -222,4 +228,12 @@ test('exportResearch returns the research document path', async () => {
     '/sdcard/export/superdigest-research.md',
   );
   expect(mockExportResearch).toHaveBeenCalled();
+});
+
+test('helpSeen and markHelpSeen forward to the native module', async () => {
+  mockHelpSeen.mockResolvedValue(false);
+  await expect(engine.helpSeen()).resolves.toBe(false);
+  mockMarkHelpSeen.mockResolvedValue(undefined);
+  await engine.markHelpSeen();
+  expect(mockMarkHelpSeen).toHaveBeenCalled();
 });

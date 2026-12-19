@@ -14,6 +14,8 @@ const mockMergeThemes = jest.fn();
 const mockUnmergeTheme = jest.fn();
 const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
+const mockHelpSeen = jest.fn();
+const mockMarkHelpSeen = jest.fn();
 const mockPickBackup = jest.fn();
 const mockOpenSource = jest.fn();
 
@@ -45,6 +47,8 @@ jest.mock('../src/native/engine', () => ({
     unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
     exportResearch: () => mockExportResearch(),
+    helpSeen: () => mockHelpSeen(),
+    markHelpSeen: () => mockMarkHelpSeen(),
   },
 }));
 
@@ -73,6 +77,10 @@ beforeEach(() => {
   mockExportResearch
     .mockReset()
     .mockResolvedValue('/sdcard/export/superdigest-research.md');
+  // Default: help already seen, so the tour does not open on its own and the
+  // existing tests are unaffected. The first-run test overrides this.
+  mockHelpSeen.mockReset().mockResolvedValue(true);
+  mockMarkHelpSeen.mockReset().mockResolvedValue(undefined);
   mockPickBackup.mockReset();
   mockOpenSource.mockReset().mockResolvedValue(true);
 });
@@ -261,6 +269,36 @@ test('rediscover resurfaces older digests, opens one, and returns on Back', asyn
   expect(textOf(renderer.toJSON())).toContain('an older idea');
   await tap(renderer, 'superdigest-rediscover-back');
   expect(textOf(renderer.toJSON())).toContain('a note');
+});
+
+test('the help tour opens on its own the first time and records being seen', async () => {
+  mockHelpSeen.mockResolvedValue(false);
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-help'}),
+  ).not.toHaveLength(0);
+  await tap(renderer, 'superdigest-help-skip');
+  expect(mockMarkHelpSeen).toHaveBeenCalled();
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-help'}),
+  ).toHaveLength(0);
+});
+
+test('help can be reopened from the More menu', async () => {
+  // Default mockHelpSeen is true, so it does not open on its own here.
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-help'}),
+  ).toHaveLength(0);
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-menu-help');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-help'}),
+  ).not.toHaveLength(0);
 });
 
 test('flashcards step through reveal and next, ending on the last card', async () => {

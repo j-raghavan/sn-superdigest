@@ -27,6 +27,7 @@ import RelatedPanel from './RelatedPanel';
 import KnowledgeTree from './KnowledgeTree';
 import KnowledgeGraph from './KnowledgeGraph';
 import KnowledgeTimeline from './KnowledgeTimeline';
+import HelpOverlay from './HelpOverlay';
 import DigestDetail from './DigestDetail';
 import {COLORS, RADIUS, SPACE} from './theme';
 
@@ -63,6 +64,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [scope, setScope] = useState<'theme' | 'all'>('all');
   const [rediscover, setRediscover] = useState<Digest[] | null>(null);
   const [cards, setCards] = useState<Flashcard[] | null>(null);
+  const [help, setHelp] = useState(false);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -87,6 +89,25 @@ export default function HomeScreen(): React.JSX.Element {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Open the tour on its own the first time SuperDigest is used.
+  useEffect(() => {
+    engine.helpSeen().then(seen => {
+      if (!seen) {
+        setHelp(true);
+      }
+    });
+  }, []);
+
+  const openHelp = useCallback(() => {
+    setMenuOpen(false);
+    setHelp(true);
+  }, []);
+
+  const closeHelp = useCallback(() => {
+    setHelp(false);
+    engine.markHelpSeen();
+  }, []);
 
   const onImport = useCallback(async () => {
     setMenuOpen(false);
@@ -299,6 +320,9 @@ export default function HomeScreen(): React.JSX.Element {
           <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
             <Text style={styles.menuItem}>Import backup</Text>
           </Pressable>
+          <Pressable testID="superdigest-menu-help" onPress={openHelp}>
+            <Text style={styles.menuItem}>Help</Text>
+          </Pressable>
           <Pressable
             testID="superdigest-rediscover"
             onPress={onRediscover}
@@ -404,6 +428,7 @@ export default function HomeScreen(): React.JSX.Element {
           )}
         </View>
       </View>
+      {help ? <HelpOverlay onClose={closeHelp} /> : null}
     </View>
   );
 }

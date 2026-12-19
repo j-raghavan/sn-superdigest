@@ -272,10 +272,24 @@ class SuperDigestEngineModule(
         }
     }
 
+    /** Resolves true once the user has seen the help overlay (so it opens on its own only once). */
+    @ReactMethod
+    fun helpSeen(promise: Promise) {
+        promise.resolve(File(reactApplicationContext.filesDir, HELP_FILE).exists())
+    }
+
+    /** Records that the user has seen the help overlay, so it does not open on its own again. */
+    @ReactMethod
+    fun markHelpSeen(promise: Promise) {
+        File(reactApplicationContext.filesDir, HELP_FILE).writeText("seen")
+        promise.resolve(null)
+    }
+
     companion object {
         const val NAME = "SuperDigestEngine"
         private const val LINKS_FILE = "link-decisions.json"
         private const val THEMES_FILE = "theme-decisions.json"
+        private const val HELP_FILE = "help-seen"
         private const val EXPORT_DIR = "export"
         private const val EXPORT_MD = "superdigest-export.md"
         private const val EXPORT_JSON = "superdigest-export.json"
