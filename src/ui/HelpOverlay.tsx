@@ -17,8 +17,10 @@ import {COLORS, RADIUS, SPACE} from './theme';
 // sit exactly on the controls they name.
 const OVERVIEW = require('../../assets/help/overview-1.png');
 
-// The overview's pixel size, so it can be fitted to whatever screen it is on.
-export const OVERVIEW_SIZE = {width: 2152, height: 1856};
+// How much of each screen axis the panel may use: the rest stays as margin, so
+// the overview reads as a panel, not a full page.
+const FIT_WIDTH = 0.82;
+const FIT_HEIGHT = 0.72;
 
 export default function HelpOverlay({
   onClose,
@@ -26,15 +28,18 @@ export default function HelpOverlay({
   onClose: () => void;
 }): React.JSX.Element {
   const {width, height} = useWindowDimensions();
-  // Fit it well inside the screen so it reads as a panel, not a full page: leave
-  // a clear margin on every side and room for the button below.
+  // Size the panel from the image's own dimensions and the live screen size, so
+  // it fits every device (Manta, Nomad) at the overview's real aspect ratio
+  // rather than any fixed pixel size. resolveAssetSource reads the bundled
+  // asset's size, so regenerating the overview at a new size needs no change here.
+  const source = Image.resolveAssetSource(OVERVIEW);
   const scale = Math.min(
-    (width * 0.82) / OVERVIEW_SIZE.width,
-    (height * 0.72) / OVERVIEW_SIZE.height,
+    (width * FIT_WIDTH) / source.width,
+    (height * FIT_HEIGHT) / source.height,
   );
   const shown = {
-    width: Math.round(OVERVIEW_SIZE.width * scale),
-    height: Math.round(OVERVIEW_SIZE.height * scale),
+    width: Math.round(source.width * scale),
+    height: Math.round(source.height * scale),
   };
 
   return (
