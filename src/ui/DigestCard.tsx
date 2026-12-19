@@ -2,17 +2,21 @@ import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {Digest} from '../native/engine';
 import {sourceLabel} from '../domain/relations';
+import {highlight} from '../domain/highlight';
 import {COLORS, SPACE} from './theme';
 
 // One digest in the binder page: its passage, then a footer with where it came
 // from (document and page) and whether it carries a handwritten note, closed by
-// a hairline rule. Tapping opens it.
+// a hairline rule. Tapping opens it. When search terms are given, the words that
+// matched are bolded in the passage.
 export default function DigestCard({
   digest,
   onOpen,
+  terms,
 }: {
   digest: Digest;
   onOpen: (digest: Digest) => void;
+  terms: string[];
 }): React.JSX.Element {
   return (
     <Pressable
@@ -20,7 +24,15 @@ export default function DigestCard({
       style={styles.card}
       onPress={() => onOpen(digest)}>
       <Text style={styles.text} numberOfLines={5}>
-        {digest.text}
+        {terms.length === 0
+          ? digest.text
+          : highlight(digest.text, terms).map((segment, index) => (
+              <Text
+                key={index}
+                style={segment.match ? styles.match : undefined}>
+                {segment.text}
+              </Text>
+            ))}
       </Text>
       <View style={styles.footer}>
         <Text style={styles.source} numberOfLines={1}>
@@ -39,6 +51,7 @@ export default function DigestCard({
 const styles = StyleSheet.create({
   card: {paddingTop: SPACE.md},
   text: {fontSize: 18, lineHeight: 26, color: COLORS.ink, fontFamily: 'serif'},
+  match: {fontWeight: '700', textDecorationLine: 'underline'},
   footer: {
     marginTop: SPACE.md,
     flexDirection: 'row',

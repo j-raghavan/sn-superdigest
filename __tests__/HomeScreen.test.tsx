@@ -44,10 +44,11 @@ jest.mock('../src/native/engine', () => ({
 
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
-import HomeScreen from '../src/ui/HomeScreen';
+import HomeScreen, {SEARCH_DEBOUNCE_MS} from '../src/ui/HomeScreen';
 import {makeDigest, textOf} from './helpers/render';
 
 beforeEach(() => {
+  jest.useFakeTimers();
   mockAll.mockReset();
   mockRefresh.mockReset().mockResolvedValue(0);
   mockImportBackup.mockReset();
@@ -65,6 +66,11 @@ beforeEach(() => {
   mockOpenSource.mockReset().mockResolvedValue(true);
 });
 
+afterEach(() => {
+  jest.runOnlyPendingTimers();
+  jest.useRealTimers();
+});
+
 async function render(): Promise<ReactTestRenderer.ReactTestRenderer> {
   let renderer: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
@@ -73,11 +79,13 @@ async function render(): Promise<ReactTestRenderer.ReactTestRenderer> {
   return renderer!;
 }
 
+// Type into the search box, then let the debounce fire so the search runs.
 function type(renderer: ReactTestRenderer.ReactTestRenderer, text: string) {
   return act(async () => {
     renderer.root
       .findByProps({testID: 'superdigest-search'})
       .props.onChangeText(text);
+    jest.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
   });
 }
 
@@ -636,4 +644,84 @@ test('merging falls back to the All tab when the merged theme is gone after a re
   await tap(renderer, 'superdigest-theme-merge-sig-focus');
   expect(mockMergeThemes).toHaveBeenCalledWith('sig-garden', 'sig-focus');
   expect(textOf(renderer.toJSON())).toContain('All digests');
+});
+
+test('search results bold the matched term', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep learning works'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'deep learning works'}), score: 2},
+  ]);
+  const renderer = await render();
+  await type(renderer, 'deep');
+
+  const bold = renderer.root.findAll(
+    node => Boolean(node.props.style) && node.props.style.fontWeight === '700',
+  );
+  expect(bold.some(node => node.props.children === 'deep')).toBe(true);
+});
+
+test('search scope can be narrowed to the current theme and back', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep in theme'}),
+    makeDigest({id: '2', text: 'deep outside'}),
+  ]);
+  mockThemes.mockResolvedValue([
+    themeFixture({members: [makeDigest({id: '1', text: 'deep in theme'})]}),
+  ]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'deep in theme'}), score: 2},
+    {digest: makeDigest({id: '2', text: 'deep outside'}), score: 1},
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-theme-0');
+  await type(renderer, 'deep');
+  expect(textOf(renderer.toJSON())).toContain('deep outside');
+
+  // Narrow to this theme: only the member result remains.
+  await tap(renderer, 'superdigest-search-scope');
+  let content = textOf(renderer.toJSON());
+  expect(content).toContain('deep in theme');
+  expect(content).not.toContain('deep outside');
+
+  // Widen back to all themes: the outside result returns.
+  await tap(renderer, 'superdigest-search-scope');
+  content = textOf(renderer.toJSON());
+  expect(content).toContain('deep outside');
+});
+
+test('a recent search is offered again and re-runs when tapped', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'the quick fox'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'the quick fox'}), score: 2},
+  ]);
+  const renderer = await render();
+  await type(renderer, 'fox');
+
+  // Clear the box; the recent search is offered below it.
+  await tap(renderer, 'superdigest-search-clear');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-recent'}),
+  ).not.toHaveLength(0);
+
+  mockSearch.mockClear();
+  await tap(renderer, 'superdigest-recent-fox');
+  expect(mockSearch).toHaveBeenCalledWith('fox');
+});
+
+test('rapid typing searches once after the debounce, not per keystroke', async () => {
+  mockAll.mockResolvedValue([]);
+  mockSearch.mockResolvedValue([]);
+  const renderer = await render();
+  const input = () => renderer.root.findByProps({testID: 'superdigest-search'});
+
+  await act(async () => {
+    input().props.onChangeText('f');
+    input().props.onChangeText('fo');
+    input().props.onChangeText('fox');
+    jest.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+  });
+
+  expect(mockSearch).toHaveBeenCalledTimes(1);
+  expect(mockSearch).toHaveBeenCalledWith('fox');
 });

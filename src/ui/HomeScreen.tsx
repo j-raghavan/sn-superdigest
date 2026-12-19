@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Pressable,
   ScrollView,
@@ -11,6 +11,7 @@ import {PluginManager} from 'sn-plugin-lib';
 import {Cluster, Digest, SearchResult, Theme, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
 import {countLabel} from '../domain/relations';
+import {queryTerms} from '../domain/highlight';
 import {openSource, pickBackup} from '../native/host';
 import TabStrip, {Tab} from './TabStrip';
 import DigestCard from './DigestCard';
@@ -25,6 +26,11 @@ const MAP = 'map';
 // The map and graph show at most this many themes for legibility (matching the
 // engine's MapLayout cap); every theme stays reachable through the tabs.
 const MAP_CAP = 15;
+// Wait this long after the last keystroke before searching, so typing on e-ink
+// does not trigger a refresh per character.
+export const SEARCH_DEBOUNCE_MS = 300;
+// How many recent searches to remember and offer as quick chips.
+const RECENT_MAX = 5;
 
 // The home screen is a ring binder. Divider tabs run down the left edge (All, one
 // per discovered theme, and the Map); the selected tab opens its page across the
@@ -44,6 +50,9 @@ export default function HomeScreen(): React.JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [mapMode, setMapMode] = useState<'tree' | 'graph'>('tree');
+  const [recent, setRecent] = useState<string[]>([]);
+  const [scope, setScope] = useState<'theme' | 'all'>('all');
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
     const [all, themeList] = await Promise.all([engine.all(), engine.themes()]);
@@ -138,19 +147,45 @@ export default function HomeScreen(): React.JSX.Element {
     [reselectBySignature],
   );
 
-  const onSearch = useCallback(async (text: string) => {
-    setQuery(text);
-    if (text.trim() === '') {
-      setResults([]);
-      return;
-    }
-    setResults(await engine.search(text));
+  // The actual search: run the query, show its results, and remember it (newest
+  // first, de-duplicated, capped) so it can be offered again.
+  const runSearch = useCallback(async (text: string) => {
+    const trimmed = text.trim();
+    setResults(await engine.search(trimmed));
+    setRecent(prev => [trimmed, ...prev.filter(entry => entry !== trimmed)].slice(0, RECENT_MAX));
   }, []);
+
+  // A keystroke updates the box at once but defers the search, so holding a key
+  // or typing fast does not refresh the e-ink screen on every character.
+  const onSearch = useCallback(
+    (text: string) => {
+      setQuery(text);
+      if (searchTimer.current) {
+        clearTimeout(searchTimer.current);
+      }
+      if (text.trim() === '') {
+        setResults([]);
+        return;
+      }
+      searchTimer.current = setTimeout(() => runSearch(text), SEARCH_DEBOUNCE_MS);
+    },
+    [runSearch],
+  );
+
+  // Re-run a remembered search immediately (no debounce; the user tapped it).
+  const onRecent = useCallback(
+    (text: string) => {
+      setQuery(text);
+      runSearch(text);
+    },
+    [runSearch],
+  );
 
   const onSelectTab = useCallback((key: string) => {
     setSelected(key);
     setQuery('');
     setResults([]);
+    setScope('all');
   }, []);
 
   const onOpenSource = useCallback((digest: Digest) => {
@@ -285,6 +320,10 @@ export default function HomeScreen(): React.JSX.Element {
               onPinTheme={onPinTheme}
               onMergeTheme={onMergeTheme}
               onUnmergeTheme={onUnmergeTheme}
+              scope={scope}
+              onToggleScope={() => setScope(s => (s === 'theme' ? 'all' : 'theme'))}
+              recent={recent}
+              onRecent={onRecent}
             />
           )}
         </View>
@@ -307,6 +346,10 @@ function Page({
   onPinTheme,
   onMergeTheme,
   onUnmergeTheme,
+  scope,
+  onToggleScope,
+  recent,
+  onRecent,
 }: {
   digests: Digest[];
   theme: Theme | undefined;
@@ -321,10 +364,22 @@ function Page({
   onPinTheme: (signature: string, pin: boolean) => void;
   onMergeTheme: (a: string, b: string) => void;
   onUnmergeTheme: (signature: string) => void;
+  scope: 'theme' | 'all';
+  onToggleScope: () => void;
+  recent: string[];
+  onRecent: (query: string) => void;
 }): React.JSX.Element {
   const searching = query.trim() !== '';
+  const terms = queryTerms(query);
+  // When a theme is open and the scope is this theme, keep only results that
+  // belong to it; otherwise search spans the whole collection.
+  const memberIds = theme ? new Set(theme.members.map(member => member.id)) : null;
+  const scoped =
+    scope === 'theme' && memberIds
+      ? results.filter(result => memberIds.has(result.digest.id))
+      : results;
   const title = searching ? 'Search' : theme ? theme.label || 'Theme' : 'All digests';
-  const total = searching ? results.length : theme ? theme.members.length : digests.length;
+  const total = searching ? scoped.length : theme ? theme.members.length : digests.length;
   const summary = !searching && theme ? theme.summary : '';
   const otherThemes = theme
     ? themes.filter(other => other.signature !== theme.signature)
@@ -351,6 +406,16 @@ function Page({
           value={query}
           onChangeText={onSearch}
         />
+        {theme && searching ? (
+          <Pressable
+            testID="superdigest-search-scope"
+            style={styles.searchClear}
+            onPress={onToggleScope}>
+            <Text style={styles.searchClearText}>
+              {scope === 'theme' ? 'This theme' : 'All themes'}
+            </Text>
+          </Pressable>
+        ) : null}
         {query !== '' ? (
           <Pressable
             testID="superdigest-search-clear"
@@ -360,6 +425,20 @@ function Page({
           </Pressable>
         ) : null}
       </View>
+      {query === '' && recent.length > 0 ? (
+        <View style={styles.recentRow} testID="superdigest-recent">
+          <Text style={styles.recentLabel}>Recent</Text>
+          {recent.map(entry => (
+            <Pressable
+              key={entry}
+              testID={`superdigest-recent-${entry}`}
+              style={styles.recentChip}
+              onPress={() => onRecent(entry)}>
+              <Text style={styles.recentChipText}>{entry}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle} numberOfLines={1}>
           {title}
@@ -470,9 +549,10 @@ function Page({
         digests={digests}
         theme={theme}
         searching={searching}
-        results={results}
+        results={scoped}
         columns={columns}
         onOpen={onOpen}
+        terms={terms}
       />
     </ScrollView>
   );
@@ -485,6 +565,7 @@ function Body({
   results,
   columns,
   onOpen,
+  terms,
 }: {
   digests: Digest[];
   theme: Cluster | undefined;
@@ -492,12 +573,18 @@ function Body({
   results: SearchResult[];
   columns: 1 | 2;
   onOpen: (digest: Digest) => void;
+  terms: string[];
 }): React.JSX.Element {
   if (searching) {
     return results.length === 0 ? (
       <Message text="No matches" />
     ) : (
-      <Grid items={results.map(result => result.digest)} columns={columns} onOpen={onOpen} />
+      <Grid
+        items={results.map(result => result.digest)}
+        columns={columns}
+        onOpen={onOpen}
+        terms={terms}
+      />
     );
   }
   if (theme) {
@@ -531,16 +618,18 @@ function Grid({
   items,
   columns,
   onOpen,
+  terms = [],
 }: {
   items: Digest[];
   columns: 1 | 2;
   onOpen: (digest: Digest) => void;
+  terms?: string[];
 }): React.JSX.Element {
   return (
     <View style={styles.grid}>
       {items.map(digest => (
         <View key={digest.id} style={columns === 2 ? styles.cell : styles.cellWide}>
-          <DigestCard digest={digest} onOpen={onOpen} />
+          <DigestCard digest={digest} onOpen={onOpen} terms={terms} />
         </View>
       ))}
     </View>
@@ -658,6 +747,24 @@ const styles = StyleSheet.create({
   },
   searchClear: {marginLeft: SPACE.md, paddingVertical: SPACE.sm},
   searchClearText: {fontSize: 15, color: COLORS.ink, fontWeight: '600'},
+  recentRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.sm,
+  },
+  recentLabel: {fontSize: 13, color: COLORS.muted, marginRight: SPACE.md},
+  recentChip: {
+    marginRight: SPACE.sm,
+    marginBottom: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderWidth: 1,
+    borderColor: COLORS.hair,
+    borderRadius: RADIUS,
+  },
+  recentChipText: {fontSize: 14, color: COLORS.ink},
   pageHeader: {
     flexDirection: 'row',
     alignItems: 'baseline',
