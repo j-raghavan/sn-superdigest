@@ -1,6 +1,7 @@
 package com.superdigest.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -63,6 +64,32 @@ class LinkDecisionsTest {
         val decisions = LinkDecisions()
         decisions.approve("a", "b")
         decisions.load("{}")
+        assertTrue(decisions.approvedPartnersOf("a").isEmpty())
+    }
+
+    @Test
+    fun loadReportsSuccessForTheJsonItWrites() {
+        val original = LinkDecisions()
+        original.approve("a", "b")
+        assertTrue(LinkDecisions().load(original.toJson()))
+    }
+
+    @Test
+    fun aCorruptFileLeavesNoDecisionsRatherThanThrowing() {
+        val decisions = LinkDecisions()
+        decisions.approve("a", "b")
+        // A write cut short by a power loss leaves a truncated, unparseable file.
+        assertFalse(decisions.load("{\"approved\":[\"a"))
+        assertTrue(decisions.approvedPartnersOf("a").isEmpty())
+        assertTrue(decisions.rejectedPartnersOf("a").isEmpty())
+    }
+
+    @Test
+    fun aWrongShapeLeavesNoDecisions() {
+        val decisions = LinkDecisions()
+        decisions.approve("a", "b")
+        // Parseable JSON, wrong shape: approved is a string, not an array.
+        assertFalse(decisions.load("{\"approved\":\"nope\"}"))
         assertTrue(decisions.approvedPartnersOf("a").isEmpty())
     }
 

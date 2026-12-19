@@ -79,16 +79,33 @@ class LinkDecisions {
         return Json.encodeToString(JsonObject.serializer(), obj)
     }
 
-    fun load(serialized: String) {
-        val obj = Json.parseToJsonElement(serialized).jsonObject
+    /**
+     * Replaces the decisions with those in [serialized] and returns true. When the
+     * text is not the JSON this writes (a file truncated by a mid-write power loss,
+     * say), it leaves the decisions empty and returns false instead of throwing, so
+     * a corrupt file degrades to "no decisions" and the caller can discard it rather
+     * than the plugin failing to start.
+     */
+    fun load(serialized: String): Boolean {
+        clearAll()
+        return try {
+            val obj = Json.parseToJsonElement(serialized).jsonObject
+            obj["approved"]?.let { element -> element.jsonArray.forEach { approved.add(it.jsonPrimitive.content) } }
+            obj["rejected"]?.let { element -> element.jsonArray.forEach { rejected.add(it.jsonPrimitive.content) } }
+            obj["types"]?.let { element ->
+                element.jsonObject.forEach { (k, value) -> types[k] = value.jsonPrimitive.content }
+            }
+            true
+        } catch (ignored: IllegalArgumentException) {
+            clearAll()
+            false
+        }
+    }
+
+    private fun clearAll() {
         approved.clear()
         rejected.clear()
         types.clear()
-        obj["approved"]?.let { element -> element.jsonArray.forEach { approved.add(it.jsonPrimitive.content) } }
-        obj["rejected"]?.let { element -> element.jsonArray.forEach { rejected.add(it.jsonPrimitive.content) } }
-        obj["types"]?.let { element ->
-            element.jsonObject.forEach { (k, value) -> types[k] = value.jsonPrimitive.content }
-        }
     }
 
     private fun partnersOf(
