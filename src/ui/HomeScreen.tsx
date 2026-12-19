@@ -28,6 +28,7 @@ import KnowledgeTree from './KnowledgeTree';
 import KnowledgeGraph from './KnowledgeGraph';
 import KnowledgeTimeline from './KnowledgeTimeline';
 import HelpOverlay from './HelpOverlay';
+import LoadingOverlay from './LoadingOverlay';
 import DigestDetail from './DigestDetail';
 import {COLORS, RADIUS, SPACE} from './theme';
 
@@ -448,6 +449,7 @@ export default function HomeScreen(): React.JSX.Element {
         </View>
       </View>
       {help ? <HelpOverlay onClose={closeHelp} /> : null}
+      {busy ? <LoadingOverlay /> : null}
     </View>
   );
 }
