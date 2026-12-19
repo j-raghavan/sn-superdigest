@@ -1,4 +1,5 @@
 const mockAll = jest.fn();
+const mockRediscover = jest.fn();
 const mockRefresh = jest.fn();
 const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
@@ -26,6 +27,7 @@ jest.mock('../src/native/host', () => ({
 jest.mock('../src/native/engine', () => ({
   engine: {
     all: () => mockAll(),
+    rediscover: () => mockRediscover(),
     refresh: () => mockRefresh(),
     importBackup: (path: string) => mockImportBackup(path),
     search: (query: string) => mockSearch(query),
@@ -50,6 +52,7 @@ import {makeDigest, textOf} from './helpers/render';
 beforeEach(() => {
   jest.useFakeTimers();
   mockAll.mockReset();
+  mockRediscover.mockReset().mockResolvedValue([]);
   mockRefresh.mockReset().mockResolvedValue(0);
   mockImportBackup.mockReset();
   mockSearch.mockReset();
@@ -226,6 +229,40 @@ test('exports Markdown from the menu', async () => {
   await tap(renderer, 'superdigest-more');
   await tap(renderer, 'superdigest-export-md');
   expect(mockExport).toHaveBeenCalledWith(true);
+});
+
+test('rediscover resurfaces older digests, opens one, and returns on Back', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  mockRediscover.mockResolvedValue([
+    makeDigest({id: 'old', text: 'an older idea', type: 'NOTE'}),
+  ]);
+  mockRelated.mockResolvedValue([]);
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-rediscover');
+  expect(mockRediscover).toHaveBeenCalled();
+  expect(textOf(renderer.toJSON())).toContain('an older idea');
+
+  // Opening one from the panel shows its detail.
+  await tap(renderer, 'superdigest-card-old');
+  expect(textOf(renderer.toJSON())).toContain('Explore connections');
+
+  // Closing the detail returns to the rediscover panel, and Back leaves it.
+  await tap(renderer, 'superdigest-detail-back');
+  expect(textOf(renderer.toJSON())).toContain('an older idea');
+  await tap(renderer, 'superdigest-rediscover-back');
+  expect(textOf(renderer.toJSON())).toContain('a note');
+});
+
+test('rediscover says so when there is nothing to resurface', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  mockRediscover.mockResolvedValue([]);
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-rediscover');
+  expect(textOf(renderer.toJSON())).toContain('No digests to rediscover yet');
 });
 
 test('toggles between two-column and single-column reading', async () => {

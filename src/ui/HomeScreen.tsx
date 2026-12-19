@@ -53,6 +53,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [mapMode, setMapMode] = useState<'tree' | 'graph'>('tree');
   const [recent, setRecent] = useState<string[]>([]);
   const [scope, setScope] = useState<'theme' | 'all'>('all');
+  const [rediscover, setRediscover] = useState<Digest[] | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -102,6 +103,12 @@ export default function HomeScreen(): React.JSX.Element {
     } finally {
       setBusy(false);
     }
+  }, []);
+
+  // Resurface a spread of older digests for the user to revisit.
+  const onRediscover = useCallback(async () => {
+    setMenuOpen(false);
+    setRediscover(await engine.rediscover());
   }, []);
 
   // Rename keeps the theme where it is, so only the themes list refreshes. Pin
@@ -230,6 +237,15 @@ export default function HomeScreen(): React.JSX.Element {
       />
     );
   }
+  if (rediscover) {
+    return (
+      <RediscoverPanel
+        digests={rediscover}
+        onClose={() => setRediscover(null)}
+        onOpen={setDetail}
+      />
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -253,6 +269,12 @@ export default function HomeScreen(): React.JSX.Element {
         <View style={styles.menu} testID="superdigest-menu">
           <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
             <Text style={styles.menuItem}>Import backup</Text>
+          </Pressable>
+          <Pressable
+            testID="superdigest-rediscover"
+            onPress={onRediscover}
+            disabled={busy}>
+            <Text style={styles.menuItem}>Rediscover</Text>
           </Pressable>
           <Pressable
             testID="superdigest-export-md"
@@ -637,6 +659,44 @@ function Grid({
   );
 }
 
+// Resurfaces a spread of older digests so the user re-encounters them. Tapping
+// one opens it; Back returns to the browse view.
+function RediscoverPanel({
+  digests,
+  onClose,
+  onOpen,
+}: {
+  digests: Digest[];
+  onClose: () => void;
+  onOpen: (digest: Digest) => void;
+}): React.JSX.Element {
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.brand}>Rediscover</Text>
+        <Pressable testID="superdigest-rediscover-back" onPress={onClose}>
+          <Text style={styles.action}>Back</Text>
+        </Pressable>
+      </View>
+      <View style={styles.body}>
+        <BinderRings />
+        <View style={styles.page}>
+          {digests.length === 0 ? (
+            <Message text="No digests to rediscover yet" />
+          ) : (
+            <ScrollView testID="superdigest-rediscover-list" style={styles.list}>
+              <Text style={styles.rediscoverHint}>
+                A spread of older notes, worth a second look.
+              </Text>
+              <Grid items={digests} columns={1} onOpen={onOpen} />
+            </ScrollView>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function Message({text}: {text: string}): React.JSX.Element {
   return (
     <View style={styles.empty}>
@@ -702,6 +762,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   list: {flex: 1},
+  rediscoverHint: {
+    fontSize: 15,
+    color: COLORS.muted,
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.lg,
+  },
   mapArea: {flex: 1},
   mapModes: {
     flexDirection: 'row',

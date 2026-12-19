@@ -188,6 +188,23 @@ class DigestEngineTest {
     }
 
     @Test
+    fun rediscoverResurfacesASpreadOfOlderDigests() {
+        val engine = DigestEngine()
+        assertEquals(emptyList<Digest>(), engine.rediscover())
+
+        engine.load((1..6).map { digest(it.toString(), "idea $it") })
+        assertEquals(emptyList<Digest>(), engine.rediscover(0))
+
+        // Fewer than asked: all of them, oldest first.
+        val few = DigestEngine()
+        few.load(listOf(digest("3", "c"), digest("1", "a"), digest("2", "b")))
+        assertEquals(listOf("1", "2", "3"), few.rediscover(5).map { it.id })
+
+        // More than asked: an even spread, oldest first (indices 0, 2, 4).
+        assertEquals(listOf("1", "3", "5"), engine.rediscover(3).map { it.id })
+    }
+
+    @Test
     fun relatedCarriesTheUsersConnectionType() {
         val engine = DigestEngine()
         engine.load(

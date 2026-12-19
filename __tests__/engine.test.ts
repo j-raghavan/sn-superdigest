@@ -2,6 +2,7 @@ const mockGetStatus = jest.fn();
 const mockRefresh = jest.fn();
 const mockImportBackup = jest.fn();
 const mockAll = jest.fn();
+const mockRediscover = jest.fn();
 const mockSearch = jest.fn();
 const mockRelated = jest.fn();
 
@@ -12,6 +13,7 @@ jest.mock('react-native', () => ({
       refresh: () => mockRefresh(),
       importBackup: (path: string) => mockImportBackup(path),
       all: () => mockAll(),
+      rediscover: (count: number) => mockRediscover(count),
       search: (query: string, limit: number) => mockSearch(query, limit),
       related: (id: string, limit: number) => mockRelated(id, limit),
       map: () => mockMap(),
@@ -44,6 +46,7 @@ const mockExport = jest.fn();
 
 import {
   DEFAULT_RELATED_LIMIT,
+  DEFAULT_REDISCOVER,
   DEFAULT_SEARCH_LIMIT,
   Digest,
   engine,
@@ -67,6 +70,7 @@ beforeEach(() => {
     mockRefresh,
     mockImportBackup,
     mockAll,
+    mockRediscover,
     mockSearch,
     mockRelated,
     mockMap,
@@ -102,6 +106,12 @@ test('refresh reads the live collection and returns the count', async () => {
 test('all forwards to the native module', async () => {
   mockAll.mockResolvedValue([]);
   await expect(engine.all()).resolves.toEqual([]);
+});
+
+test('rediscover forwards the default count', async () => {
+  mockRediscover.mockResolvedValue([]);
+  await engine.rediscover();
+  expect(mockRediscover).toHaveBeenCalledWith(DEFAULT_REDISCOVER);
 });
 
 test('search forwards the query with the default limit', async () => {

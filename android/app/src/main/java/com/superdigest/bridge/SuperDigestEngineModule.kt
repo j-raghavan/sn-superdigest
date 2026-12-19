@@ -91,6 +91,15 @@ class SuperDigestEngineModule(
         promise.resolve(EngineMarshal.digests(engine.all()))
     }
 
+    /** Resolves a spread of older digests to rediscover, up to [count]. */
+    @ReactMethod
+    fun rediscover(
+        count: Int,
+        promise: Promise,
+    ) {
+        promise.resolve(EngineMarshal.digests(engine.rediscover(count)))
+    }
+
     /** Resolves the best search matches for [query], up to [limit]. */
     @ReactMethod
     fun search(

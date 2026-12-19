@@ -170,6 +170,23 @@ class DigestEngine {
         ThemeGraphBuilder(themesBySize(edgeThreshold).take(MapLayout.MAX_NODES), similarity, links).build()
 
     /**
+     * A handful of digests to rediscover, for retention: an even spread across the
+     * collection sorted oldest-first, so the user re-encounters old notes rather
+     * than only the newest. Deterministic for a given collection. Fewer than
+     * [count] digests are all returned, oldest first.
+     */
+    fun rediscover(count: Int = DEFAULT_REDISCOVER): List<Digest> {
+        if (digests.isEmpty() || count <= 0) return emptyList()
+        val byAge = digests.sortedBy { it.createdAt }
+        return if (byAge.size <= count) {
+            byAge
+        } else {
+            val step = byAge.size.toDouble() / count
+            (0 until count).map { byAge[(it * step).toInt()] }
+        }
+    }
+
+    /**
      * The digests for the user to keep: readable Markdown grouped by source
      * document when [asMarkdown], otherwise JSON in the normalized model.
      */
@@ -178,5 +195,8 @@ class DigestEngine {
     companion object {
         /** Bumped when the on-device index layout changes. */
         const val SCHEMA_VERSION = 1
+
+        /** How many digests to resurface for rediscovery by default. */
+        const val DEFAULT_REDISCOVER = 5
     }
 }

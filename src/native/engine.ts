@@ -99,12 +99,14 @@ export type EngineStatus = {version: number; digestCount: number};
 
 export const DEFAULT_SEARCH_LIMIT = 50;
 export const DEFAULT_RELATED_LIMIT = 10;
+export const DEFAULT_REDISCOVER = 5;
 
 type SuperDigestEngineNative = {
   getStatus(): Promise<EngineStatus>;
   refresh(): Promise<number>;
   importBackup(path: string): Promise<number>;
   all(): Promise<Digest[]>;
+  rediscover(count: number): Promise<Digest[]>;
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
   map(): Promise<MapNode[]>;
@@ -130,6 +132,9 @@ export const engine = {
   // Import the Digest backup at the given path; resolves the number imported.
   importBackup: (path: string): Promise<number> => native.importBackup(path),
   all: (): Promise<Digest[]> => native.all(),
+  // A spread of older digests to revisit, for retention.
+  rediscover: (count = DEFAULT_REDISCOVER): Promise<Digest[]> =>
+    native.rediscover(count),
   search: (query: string, limit = DEFAULT_SEARCH_LIMIT): Promise<SearchResult[]> =>
     native.search(query, limit),
   // The digests most related to this one, best first, each with the terms they share.
