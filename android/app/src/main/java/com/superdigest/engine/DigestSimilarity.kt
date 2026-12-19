@@ -176,6 +176,20 @@ class DigestSimilarity(
         return if (position < 0) emptyMap() else vectors[position]
     }
 
+    /**
+     * The tf-idf weights for a digest scaled to unit L2 length (empty when the
+     * digest is unknown or has no tokens). The clusterer sums these across a
+     * theme's members to pick its representative exactly: the sum of a member's
+     * cosine similarities to the whole theme equals the dot product of its unit
+     * vector with the sum of the members' unit vectors, so one accumulation and
+     * one scoring pass replace the old pairwise O(members^2) scan.
+     */
+    internal fun unitWeightedTerms(digest: Digest): Map<String, Double> {
+        val position = positionOf(digest)
+        val norm = if (position < 0) 0.0 else norms[position]
+        return if (norm == 0.0) emptyMap() else vectors[position].mapValues { it.value / norm }
+    }
+
     private fun positionOf(digest: Digest): Int = indexByIdentity[digest] ?: digests.indexOfFirst { it.id == digest.id }
 
     private fun cosine(
