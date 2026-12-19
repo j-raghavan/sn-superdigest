@@ -232,9 +232,12 @@ function Page({
         <Text style={styles.pageCount}>{countLabel(total, 'digest')}</Text>
       </View>
       {summary !== '' ? (
-        <Text style={styles.pageSummary} numberOfLines={2}>
-          {summary}
-        </Text>
+        <View style={styles.summaryBlock}>
+          <Text style={styles.summaryCaption}>Representative excerpt</Text>
+          <Text style={styles.pageSummary} numberOfLines={3}>
+            {summary}
+          </Text>
+        </View>
       ) : null}
       <View style={styles.pageRule} />
       <Body
@@ -413,7 +416,15 @@ const styles = StyleSheet.create({
   pageTitle: {flex: 1, fontSize: 30, fontWeight: '600', color: COLORS.ink},
   pageToggle: {marginLeft: SPACE.md, fontSize: 14, color: COLORS.ink, fontWeight: '600'},
   pageCount: {marginLeft: SPACE.md, fontSize: 15, color: COLORS.muted},
-  pageSummary: {paddingHorizontal: SPACE.lg, marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted},
+  summaryBlock: {paddingHorizontal: SPACE.lg, marginTop: SPACE.sm},
+  summaryCaption: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  pageSummary: {marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted, fontStyle: 'italic'},
   pageRule: {height: 1, backgroundColor: COLORS.edge, marginHorizontal: SPACE.lg, marginTop: SPACE.md},
   group: {marginTop: SPACE.sm},
   groupLabel: {
