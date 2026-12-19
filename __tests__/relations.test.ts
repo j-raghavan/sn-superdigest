@@ -1,5 +1,6 @@
 import {
   countLabel,
+  groupRelated,
   leadLine,
   relationReasons,
   shortDate,
@@ -53,6 +54,27 @@ test('sourceLabel includes the page when present', () => {
     'Book · p.17',
   );
   expect(sourceLabel(makeDigest({id: '2', documentName: 'Book'}))).toBe('Book');
+});
+
+test('groupRelated leads with confirmed, then cross-source, then same-document', () => {
+  const base = makeDigest({id: 'b', documentName: 'Book', type: 'DOCUMENT'});
+  const confirmed = {...neighbour({id: '1', documentName: 'Book'}, ['x']), approved: true};
+  const across = neighbour({id: '2', documentName: 'Paper'}, ['y']);
+  const same = neighbour({id: '3', documentName: 'Book'}, ['z']);
+
+  const sections = groupRelated(base, [same, across, confirmed]);
+
+  expect(sections.map(s => s.key)).toEqual(['confirmed', 'across', 'same']);
+  expect(sections[0].neighbours.map(n => n.digest.id)).toEqual(['1']);
+  expect(sections[1].neighbours.map(n => n.digest.id)).toEqual(['2']);
+  expect(sections[2].neighbours.map(n => n.digest.id)).toEqual(['3']);
+});
+
+test('groupRelated drops empty sections', () => {
+  const base = makeDigest({id: 'b', documentName: 'Book'});
+  const across = neighbour({id: '2', documentName: 'Paper'}, ['y']);
+  const sections = groupRelated(base, [across]);
+  expect(sections.map(s => s.key)).toEqual(['across']);
 });
 
 test('countLabel is singular for one and plural otherwise', () => {

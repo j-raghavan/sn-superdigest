@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Digest, Neighbour, engine} from '../native/engine';
-import {relationReasons, sourceLabel} from '../domain/relations';
+import {groupRelated, relationReasons, sourceLabel} from '../domain/relations';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 // Shows the digests most related to one the user tapped, each with a short
@@ -108,15 +108,20 @@ function Body({
   return (
     <ScrollView testID="superdigest-related-list" style={styles.list}>
       <View style={styles.listInner}>
-        {neighbours.map(neighbour => (
-          <NeighbourRow
-            key={neighbour.digest.id}
-            base={digest}
-            neighbour={neighbour}
-            onJump={onJump}
-            onApprove={onApprove}
-            onReject={onReject}
-          />
+        {groupRelated(digest, neighbours).map(section => (
+          <View key={section.key}>
+            <Text style={styles.sectionLabel}>{section.label}</Text>
+            {section.neighbours.map(neighbour => (
+              <NeighbourRow
+                key={neighbour.digest.id}
+                base={digest}
+                neighbour={neighbour}
+                onJump={onJump}
+                onApprove={onApprove}
+                onReject={onReject}
+              />
+            ))}
+          </View>
         ))}
       </View>
     </ScrollView>
@@ -190,6 +195,15 @@ const styles = StyleSheet.create({
   messageText: {fontSize: 17, color: COLORS.muted},
   list: {flex: 1},
   listInner: {paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: SPACE.xl},
+  sectionLabel: {
+    marginTop: SPACE.sm,
+    marginBottom: SPACE.sm,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
   card: {
     borderWidth: 1,
     borderColor: COLORS.hair,

@@ -19,6 +19,38 @@ export function relationReasons(base: Digest, neighbour: Neighbour): string[] {
   return reasons;
 }
 
+export type RelatedSection = {key: string; label: string; neighbours: Neighbour[]};
+
+/**
+ * Groups related digests so the strongest discoveries lead: links the user has
+ * confirmed first, then matches from a different source (a real cross-document
+ * discovery), then matches within the same document (the weakest signal, since
+ * neighbouring passages of one book naturally share words). Empty groups are
+ * dropped. This answers the review's point that same-document overlap and
+ * confirmed links should be separated from genuine cross-source connections.
+ */
+export function groupRelated(base: Digest, neighbours: Neighbour[]): RelatedSection[] {
+  const confirmed: Neighbour[] = [];
+  const across: Neighbour[] = [];
+  const same: Neighbour[] = [];
+  for (const neighbour of neighbours) {
+    if (neighbour.approved) {
+      confirmed.push(neighbour);
+    } else if (
+      neighbour.digest.provenance.documentName !== base.provenance.documentName
+    ) {
+      across.push(neighbour);
+    } else {
+      same.push(neighbour);
+    }
+  }
+  return [
+    {key: 'confirmed', label: 'Confirmed', neighbours: confirmed},
+    {key: 'across', label: 'Across sources', neighbours: across},
+    {key: 'same', label: 'Same document', neighbours: same},
+  ].filter(section => section.neighbours.length > 0);
+}
+
 /** The source label a digest jumps back to: its document, with page when it has one. */
 export function sourceLabel(digest: Digest): string {
   const {documentName, page} = digest.provenance;
