@@ -29,7 +29,8 @@ export async function openSource(digest: Digest): Promise<boolean> {
   if (path === '') {
     return false;
   }
-  const asNumber = page !== null ? Number(page) : WHOLE_DOCUMENT;
+  const trimmed = page?.trim() ?? '';
+  const asNumber = trimmed === '' ? WHOLE_DOCUMENT : Number(trimmed);
   const target = Number.isFinite(asNumber) ? asNumber : WHOLE_DOCUMENT;
   const result: unknown = await PluginFileAPI.openFile(path, target);
   if (result === true) {

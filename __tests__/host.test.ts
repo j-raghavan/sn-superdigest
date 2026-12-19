@@ -55,6 +55,13 @@ test('openSource opens at the last page when the page is not a number', async ()
   expect(mockOpenFile).toHaveBeenCalledWith('Source/Book', -1);
 });
 
+test('openSource opens at the last page when the page is blank', async () => {
+  mockOpenFile.mockResolvedValue(true);
+  const digest = makeDigest({id: '1', documentName: 'Book', page: '  '});
+  await expect(openSource(digest)).resolves.toBe(true);
+  expect(mockOpenFile).toHaveBeenCalledWith('Source/Book', -1);
+});
+
 test('openSource reports failure from the host', async () => {
   mockOpenFile.mockResolvedValue({success: false});
   await expect(openSource(makeDigest({id: '1'}))).resolves.toBe(false);

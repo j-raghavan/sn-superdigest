@@ -94,10 +94,28 @@ internal fun KnowledgeEntry.toDigest(): Digest =
             Provenance(
                 type = SourceType.fromCode(sourceType),
                 path = sourcePath,
-                page = sourcePage,
+                page = pageOf(sourcePage, sourcePath),
                 documentName = documentNameFromPath(sourcePath),
             ),
         createdAt = creationTime,
         modifiedAt = lastModifiedTime,
         hasHandwriting = !commentHandwriteName.isNullOrEmpty(),
     )
+
+private val PAGE_IN_PATH = Regex("[#?&]page=(\\d+)", RegexOption.IGNORE_CASE)
+
+/**
+ * The digest's source page for reliable back-references: the backup's
+ * [sourcePage] when it names one, otherwise a page encoded in [sourcePath] as a
+ * `#page=`/`?page=` deep link, and null when neither does. A blank or
+ * whitespace-only sourcePage counts as no page, so the UI opens the whole
+ * document rather than page zero.
+ */
+private fun pageOf(
+    sourcePage: String?,
+    sourcePath: String,
+): String? {
+    val named = sourcePage?.trim()
+    if (!named.isNullOrEmpty()) return named
+    return PAGE_IN_PATH.find(sourcePath)?.let { it.groupValues[1] }
+}

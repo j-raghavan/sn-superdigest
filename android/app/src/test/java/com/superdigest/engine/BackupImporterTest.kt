@@ -87,6 +87,31 @@ class BackupImporterTest {
     }
 
     @Test
+    fun normalizesAndRecoversTheSourcePage() {
+        val backup =
+            snbak(
+                "DIGEST/knowledge.json" to
+                    json(
+                        """
+                        [
+                          {"content":"a","sourcePath":"Document/Book.pdf","sourcePage":"  9 "},
+                          {"content":"b","sourcePath":"Document/Book.pdf","sourcePage":"   "},
+                          {"content":"c","sourcePath":"Document/Book.pdf#page=42","sourcePage":null},
+                          {"content":"d","sourcePath":"Document/Book.pdf?foo=1&page=7","sourcePage":""},
+                          {"content":"e","sourcePath":"Document/Book.pdf","sourcePage":null}
+                        ]
+                        """.trimIndent(),
+                    ),
+            )
+
+        val pages = importer.import(backup).map { it.provenance.page }
+
+        // A named page is trimmed; a blank one is dropped; a page= deep link is
+        // recovered from the path; a plain path keeps no page.
+        assertEquals(listOf("9", null, "42", "7", null), pages)
+    }
+
+    @Test
     fun matchesKnowledgeJsonCaseInsensitivelyBySuffix() {
         val backup = snbak("Some/Nested/Path/KNOWLEDGE.JSON" to json("""[{"content":"x"}]"""))
         val digests = importer.import(backup)
