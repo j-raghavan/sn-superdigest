@@ -90,13 +90,15 @@ fast on a large collection. React Native handles only the screens. See
 
 ## Status
 
-Early. The repository is being built in milestones:
+All three milestones have shipped, and the first full version, **v1.0.0**, is out:
 
 - **v0.1 Digest Explorer**: import, browse, search, export.
-- **v0.2 Connected Digests**: related digests, near-duplicates, theme clusters.
-- **v0.3 Knowledge Map**: the cluster-first graph view.
+- **v0.2 Connected Digests**: related digests, near-duplicates, theme clusters, and
+  confirm or dismiss links.
+- **v0.3 Knowledge Map**: the cluster-first graph, with tree, graph and timeline views.
 
-See the open issues and `docs/adr/` for the design decisions behind each.
+See the [releases](https://github.com/j-raghavan/sn-superdigest/releases) and
+`docs/adr/` for the design decisions behind each.
 
 ## Building from source
 
