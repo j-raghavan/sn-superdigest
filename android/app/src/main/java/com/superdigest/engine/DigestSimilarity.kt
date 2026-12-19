@@ -18,7 +18,8 @@ data class Neighbour(
 
 /**
  * Lexical similarity between digests. Each digest becomes a tf-idf vector over
- * the same tokens search uses ([Digest.indexableText]), and similarity is the
+ * its discovery tokens ([Digest.discoveryText], the content and comment, without
+ * the source document name), and similarity is the
  * cosine between two vectors, so digests that share rarer words score higher
  * than ones that only share common words. Built once per import; [related]
  * ranks a digest's nearest neighbours. Pure Kotlin, unit-tested on the JVM, it
@@ -104,7 +105,7 @@ class DigestSimilarity(
         val termCounts =
             digests.map { digest ->
                 val counts = HashMap<String, Int>()
-                for (term in Tokenizer.tokenize(digest.indexableText())) {
+                for (term in Tokenizer.tokenize(digest.discoveryText())) {
                     counts[term] = (counts[term] ?: 0) + 1
                 }
                 for (term in counts.keys) {

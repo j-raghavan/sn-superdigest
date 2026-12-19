@@ -122,7 +122,7 @@ class DigestClusterer(
         // terms has neither; name it "Unclassified" rather than leave it blank, so
         // the UI never forces a weak label onto digests that do not really cohere.
         val keywordLabel = keywords.take(LABEL_KEYWORDS).joinToString(" · ") { Acronyms.display(it) }
-        val phrase = KeyPhrases.topPhrase(members.map { it.indexableText() })
+        val phrase = KeyPhrases.topPhrase(members.map { it.discoveryText() })
         val label =
             when {
                 phrase != null -> phrase.split(" ").joinToString(" ") { Acronyms.display(it) }
