@@ -39,8 +39,9 @@ class DigestClustererTest {
         val workCluster = byMembers.getValue(setOf("1", "2"))
         val gardenCluster = byMembers.getValue(setOf("3", "4"))
         assertTrue(workCluster.keywords.contains("deep"))
-        // The label is the top keywords, Title Case, joined with a middot.
-        assertEquals("Deep · Focus", workCluster.label)
+        // The members share the phrase "deep work focus", so the label is that
+        // recurring key phrase, Title Case, rather than the top single words.
+        assertEquals("Deep Work Focus", workCluster.label)
         assertTrue(gardenCluster.keywords.contains("gardening"))
         // The summary is the text of a representative member of the cluster.
         assertTrue(workCluster.members.any { it.text == workCluster.summary })
@@ -107,7 +108,8 @@ class DigestClustererTest {
         val cluster = clusterer(digests).cluster().first { it.members.size == 2 }
 
         assertTrue(cluster.keywords.contains("ai"))
-        assertEquals("AI · Foundation", cluster.label)
+        // The acronym stays upper-cased even inside a multi-word phrase label.
+        assertEquals("AI Models Foundation", cluster.label)
     }
 
     @Test

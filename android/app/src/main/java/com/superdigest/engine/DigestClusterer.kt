@@ -111,15 +111,20 @@ class DigestClusterer(
                     .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
                     .map { it.key },
             )
-        // Keywords are the theme's name, with known acronyms kept upper-cased
-        // ("AI", not "Ai"). A theme whose members share no distinctive terms has
-        // no keywords; name it "Unclassified" rather than leave it blank, so the
-        // UI never forces a weak label onto digests that do not really cohere.
+        // The theme's name, with known acronyms kept upper-cased ("AI", not "Ai").
+        // A recurring key phrase ("dimensionality reduction") reads better than
+        // the top single words, so prefer one when the members share it; else fall
+        // back to the top keywords. A theme whose members share no distinctive
+        // terms has neither; name it "Unclassified" rather than leave it blank, so
+        // the UI never forces a weak label onto digests that do not really cohere.
+        val keywordLabel = keywords.take(LABEL_KEYWORDS).joinToString(" · ") { Acronyms.display(it) }
+        val phrase = KeyPhrases.topPhrase(members.map { it.indexableText() })
         val label =
-            keywords
-                .take(LABEL_KEYWORDS)
-                .joinToString(" · ") { Acronyms.display(it) }
-                .ifEmpty { UNCLASSIFIED }
+            when {
+                phrase != null -> phrase.split(" ").joinToString(" ") { Acronyms.display(it) }
+                keywordLabel.isNotEmpty() -> keywordLabel
+                else -> UNCLASSIFIED
+            }
         return Cluster(
             label = label,
             keywords = keywords,
