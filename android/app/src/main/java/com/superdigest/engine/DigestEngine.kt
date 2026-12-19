@@ -28,6 +28,12 @@ class DigestEngine {
     private var clusterThreshold: Double? = null
     private var clusterCache: List<Cluster> = emptyList()
 
+    // A cheap content signature of the loaded set, so a [load] of the same digests
+    // (the common case when the host relaunches the plugin and JS refreshes with
+    // nothing changed) skips the costly index, similarity and clustering rebuild.
+    // Null until the first load, so the first load always builds, even of nothing.
+    private var loadedSignature: Long? = null
+
     /** The user's confirmed and dismissed links; approve/reject and persist through this. */
     val links = LinkDecisions()
 
@@ -59,11 +65,28 @@ class DigestEngine {
      * one normalized model whatever the source.
      */
     fun load(digests: List<Digest>) {
+        val signature = signatureOf(digests)
+        if (signature == loadedSignature) return
         this.digests = digests
         index = DigestIndex(digests)
         similarity = DigestSimilarity(digests)
         clusterThreshold = null
         clusterCache = emptyList()
+        loadedSignature = signature
+    }
+
+    // An order-independent fingerprint over each digest's id and last-modified
+    // time, plus the count. An add, a delete or an edit (which bumps the modified
+    // time) changes it; a reload of the same collection does not. Cheap: one pass,
+    // no tokenizing or clustering. The risk is only in the safe direction, a
+    // needless rebuild, never a stale one, short of an astronomically unlikely
+    // collision.
+    private fun signatureOf(digests: List<Digest>): Long {
+        var acc = SIGNATURE_SEED + digests.size
+        for (digest in digests) {
+            acc += digest.id.hashCode().toLong() * SIGNATURE_MIX + digest.modifiedAt
+        }
+        return acc
     }
 
     /** The digests currently held, in import order. */
@@ -228,5 +251,10 @@ class DigestEngine {
 
         /** How many flashcards to build by default. */
         const val DEFAULT_FLASHCARDS = 20
+
+        // Constants for the load signature: a large odd seed and an odd multiplier
+        // to spread the per-digest contributions across the Long.
+        private const val SIGNATURE_SEED = 1_125_899_906_842_597L
+        private const val SIGNATURE_MIX = 1_000_003L
     }
 }

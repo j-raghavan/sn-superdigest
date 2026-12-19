@@ -54,6 +54,51 @@ class DigestEngineTest {
         assertEquals("the quick brown fox", engine.search("fox")[0].digest.text)
     }
 
+    @Test
+    fun reloadingTheSameDigestsSkipsTheRebuildAndKeepsTheClusterCache() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "the quick brown fox"), digest("2", "lazy dog sleeps")))
+        val first = engine.clusters()
+
+        // A fresh list with the same ids, text and modified times: nothing changed,
+        // so the memoized clusters must be kept, not recomputed.
+        engine.load(listOf(digest("1", "the quick brown fox"), digest("2", "lazy dog sleeps")))
+        val second = engine.clusters()
+
+        assertSame(first, second)
+    }
+
+    @Test
+    fun loadingAChangedCollectionRebuilds() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "the quick brown fox"), digest("2", "lazy dog sleeps")))
+        val first = engine.clusters()
+
+        engine.load(
+            listOf(
+                digest("1", "the quick brown fox"),
+                digest("2", "lazy dog sleeps"),
+                digest("3", "a third passage"),
+            ),
+        )
+        val second = engine.clusters()
+
+        assertNotSame(first, second)
+        assertEquals(3, engine.status().digestCount)
+    }
+
+    @Test
+    fun anEditThatBumpsTheModifiedTimeRebuilds() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "the quick brown fox")))
+        val first = engine.clusters()
+
+        val edited = digest("1", "the quick brown fox").copy(modifiedAt = 999L)
+        engine.load(listOf(edited))
+
+        assertNotSame(first, engine.clusters())
+    }
+
     private fun digest(
         id: String,
         text: String,
@@ -146,7 +191,7 @@ class DigestEngineTest {
     }
 
     @Test
-    fun reusesTheClusteringAcrossCallsAndRebuildsAfterLoad() {
+    fun reusesTheClusteringAcrossCallsAndRebuildsWhenTheCollectionChanges() {
         val engine = DigestEngine()
         engine.importBackup(
             snbak(
@@ -162,8 +207,12 @@ class DigestEngineTest {
         // The same digests and threshold reuse the memoized clustering.
         assertSame(engine.clusters(), engine.clusters())
         val before = engine.clusters()
-        // A new load invalidates the cache, so a fresh clustering is returned.
+        // Reloading the unchanged collection keeps the cache (no needless rebuild).
         engine.load(engine.all())
+        assertSame(before, engine.clusters())
+        // A load that changes the collection invalidates it, so a fresh clustering
+        // is returned.
+        engine.load(engine.all() + digest("3", "gardening tomatoes soil spring"))
         assertNotSame(before, engine.clusters())
     }
 

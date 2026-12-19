@@ -50,6 +50,51 @@ class DigestTest {
     }
 
     @Test
+    fun indexableTextOmitsTheUntitledPlaceholderSoUntitledDigestsDoNotLookAlike() {
+        val untitled =
+            Digest(
+                id = "kb-1",
+                text = "a sketch",
+                comment = "",
+                provenance =
+                    Provenance(
+                        type = SourceType.NOTE,
+                        path = "Note/",
+                        page = null,
+                        documentName = UNTITLED_DIGEST,
+                    ),
+                createdAt = 0L,
+                modifiedAt = 0L,
+                hasHandwriting = true,
+            )
+        val indexed = untitled.indexableText()
+        assertEquals("a sketch", indexed.trim())
+        assertFalse(indexed.lowercase().contains("untitled"))
+        assertFalse(indexed.lowercase().contains("digest"))
+    }
+
+    @Test
+    fun indexableTextKeepsARealDocumentName() {
+        val named =
+            Digest(
+                id = "kb-2",
+                text = "a passage",
+                comment = "note",
+                provenance =
+                    Provenance(
+                        type = SourceType.DOCUMENT,
+                        path = "Document/Clean Code.pdf",
+                        page = "3",
+                        documentName = "Clean Code",
+                    ),
+                createdAt = 0L,
+                modifiedAt = 0L,
+                hasHandwriting = false,
+            )
+        assertEquals("a passage note Clean Code", named.indexableText())
+    }
+
+    @Test
     fun preservesProvenanceAndFieldsOnADigest() {
         val digest =
             Digest(

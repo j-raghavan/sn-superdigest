@@ -52,8 +52,16 @@ data class Digest(
 )
 
 /**
+ * The display name shown when a source path yields no name of its own. This is a
+ * synthetic label for the UI, not content the user wrote, so [indexableText]
+ * keeps it out of the index: otherwise every untitled digest would share this
+ * phrase, cluster together, and the theme would be labelled "Untitled Digest".
+ */
+const val UNTITLED_DIGEST = "Untitled Digest"
+
+/**
  * The display name for a source path: the final path segment with its extension
- * removed, or "Untitled Digest" when the path yields nothing (it ends in a
+ * removed, or [UNTITLED_DIGEST] when the path yields nothing (it ends in a
  * slash, or is empty). The full path stays in [Provenance.path], so this only
  * affects how digests are grouped and labelled, never what is preserved. A name
  * with interior dots keeps them; only the last extension is dropped.
@@ -61,12 +69,18 @@ data class Digest(
 fun documentNameFromPath(path: String): String {
     val base = path.substringAfterLast('/')
     val name = base.substringBeforeLast('.', base)
-    return name.ifEmpty { "Untitled Digest" }
+    return name.ifEmpty { UNTITLED_DIGEST }
 }
 
 /**
  * The text a digest is indexed and compared by: its captured content, its
  * comment and its source document name. Shared by the search index and the
- * similarity model so the two always tokenize the same thing.
+ * similarity model so the two always tokenize the same thing. The
+ * [UNTITLED_DIGEST] placeholder is excluded, because it is a display label the
+ * plugin invents, not text from the source; indexing it would make every
+ * untitled digest look alike and pollute theme names.
  */
-internal fun Digest.indexableText(): String = "$text $comment ${provenance.documentName}"
+internal fun Digest.indexableText(): String {
+    val name = if (provenance.documentName == UNTITLED_DIGEST) "" else provenance.documentName
+    return "$text $comment $name"
+}
