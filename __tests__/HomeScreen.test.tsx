@@ -553,7 +553,8 @@ test('the map switches to the graph, and a graph theme opens that theme', async 
   await tap(renderer, 'superdigest-map-tree');
   expect(textOf(renderer.toJSON())).toContain('Knowledge map');
 
-  // Back to the graph, tapping a theme node navigates to that theme's tab.
+  // Back to the graph, tapping a theme node drills into its passages, and the
+  // Open tab control from there navigates to that theme's tab.
   await tap(renderer, 'superdigest-map-graph');
   await act(async () => {
     renderer.root
@@ -563,6 +564,8 @@ test('the map switches to the graph, and a graph theme opens that theme', async 
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-graph-theme-0'}).props.onPress();
   });
+  expect(renderer.root.findByProps({testID: 'superdigest-digestgraph'})).toBeTruthy();
+  await tap(renderer, 'superdigest-digestgraph-opentab');
   expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
 });
 

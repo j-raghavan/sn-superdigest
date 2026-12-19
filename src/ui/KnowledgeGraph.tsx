@@ -1,31 +1,61 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {LayoutChangeEvent, Pressable, StyleSheet, Text, View} from 'react-native';
-import {ThemeGraph, engine} from '../native/engine';
+import {Theme, ThemeGraph, ThemeGraphLink, engine} from '../native/engine';
 import {leadLine} from '../domain/relations';
 import {COLORS, SPACE} from './theme';
+import ThemeDigestGraph from './ThemeDigestGraph';
 
 // The knowledge graph (the review's "Collection at the centre" mode): the whole
 // collection sits in the middle, the themes ring it with a solid spoke each
 // (membership), and cross-theme connections are drawn between themes, dashed for
-// a suggested link and solid for one the user confirmed. A deterministic static
-// layout, no physics or animation, so it is kind to e-ink. It reads the graph
-// from the native engine, which computes the cross-theme links.
+// a suggested link and solid for one the user confirmed. A filter narrows the
+// drawn links to just the confirmed or just the suggested. Tapping a theme
+// drills into its passages (ThemeDigestGraph). A deterministic static layout, no
+// physics or animation, so it is kind to e-ink. It reads the graph from the
+// native engine, which computes the cross-theme links.
 type Point = {x: number; y: number};
+type Filter = 'all' | 'confirmed' | 'suggested';
 
 const MIN_NODE = 60;
 const MAX_NODE = 104;
 const COLLECTION = 96;
 const SPOKE = 1.5;
 const MARGIN = 20;
-const LEAF = 16;
+const LEAF = 22;
+
+const FILTERS: {key: Filter; label: string}[] = [
+  {key: 'all', label: 'All'},
+  {key: 'confirmed', label: 'Confirmed'},
+  {key: 'suggested', label: 'Suggested'},
+];
+
+const EMPTY_HINT: Record<Filter, string> = {
+  all: 'No cross-theme connections yet. Confirm suggested links from a passage to see them here.',
+  confirmed: 'No confirmed connections yet. Confirm a suggested link to pin it here.',
+  suggested: 'No suggested connections right now.',
+};
+
+function keep(link: ThemeGraphLink, filter: Filter): boolean {
+  if (filter === 'confirmed') {
+    return link.confirmed;
+  }
+  if (filter === 'suggested') {
+    return !link.confirmed;
+  }
+  return true;
+}
 
 export default function KnowledgeGraph({
+  themes,
   onOpenTheme,
 }: {
+  themes: Theme[];
   onOpenTheme: (index: number) => void;
 }): React.JSX.Element {
   const [graph, setGraph] = useState<ThemeGraph | null>(null);
   const [size, setSize] = useState<{w: number; h: number}>({w: 0, h: 0});
+  const [filter, setFilter] = useState<Filter>('all');
+  const [drill, setDrill] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -46,11 +76,35 @@ export default function KnowledgeGraph({
     );
   }, []);
 
+  const drillTheme = drill === null ? undefined : themes[drill];
+  if (drill !== null && drillTheme !== undefined) {
+    return (
+      <ThemeDigestGraph
+        theme={drillTheme}
+        onBack={() => setDrill(null)}
+        onOpenTab={() => onOpenTheme(drill)}
+      />
+    );
+  }
+
+  const links = graph === null ? [] : graph.links.filter(link => keep(link, filter));
   const ready = graph !== null && graph.themes.length > 0 && size.w > 0 && size.h > 0;
+  const showEmptyHint = ready && links.length === 0;
   return (
     <View style={styles.panel} testID="superdigest-graph">
       <View style={styles.bar}>
         <Text style={styles.barTitle}>Knowledge graph</Text>
+        <View style={styles.filter}>
+          {FILTERS.map(({key, label}) => (
+            <Pressable
+              key={key}
+              testID={`superdigest-graph-filter-${key}`}
+              onPress={() => setFilter(key)}
+              style={[styles.filterItem, filter === key ? styles.filterItemOn : null]}>
+              <Text style={filter === key ? styles.filterTextOn : styles.filterText}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
       <View style={styles.surface} testID="superdigest-graph-surface" onLayout={onLayout}>
         {graph !== null && graph.themes.length === 0 ? (
@@ -58,31 +112,39 @@ export default function KnowledgeGraph({
         ) : null}
         {graph === null ? <Text style={styles.hint}>Building the graph</Text> : null}
         {ready ? (
-          <GraphBody graph={graph} size={size} onOpenTheme={onOpenTheme} />
+          <GraphBody themes={graph.themes} links={links} size={size} onDrill={setDrill} />
+        ) : null}
+        {showEmptyHint ? (
+          <Text style={styles.emptyHint} testID="superdigest-graph-empty">
+            {EMPTY_HINT[filter]}
+          </Text>
         ) : null}
       </View>
       <Text style={styles.legend}>
-        Spokes show which theme an idea belongs to. Lines between themes show
-        cross-theme connections: dashed is suggested, solid is confirmed.
+        Tap a theme to open its passages. Spokes show which theme an idea belongs
+        to; lines between themes show cross-theme connections, dashed suggested
+        and solid confirmed.
       </Text>
     </View>
   );
 }
 
 function GraphBody({
-  graph,
+  themes,
+  links,
   size,
-  onOpenTheme,
+  onDrill,
 }: {
-  graph: ThemeGraph;
+  themes: ThemeGraph['themes'];
+  links: ThemeGraphLink[];
   size: {w: number; h: number};
-  onOpenTheme: (index: number) => void;
+  onDrill: (index: number) => void;
 }): React.JSX.Element {
   const center: Point = {x: size.w / 2, y: size.h / 2};
-  const count = graph.themes.length;
+  const count = themes.length;
   const radius = Math.min(size.w, size.h) / 2 - MAX_NODE / 2 - MARGIN;
-  const largest = Math.max(...graph.themes.map(theme => theme.size));
-  const points: Point[] = graph.themes.map((_, index) => {
+  const largest = Math.max(...themes.map(theme => theme.size));
+  const points: Point[] = themes.map((_, index) => {
     const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
     return {x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle)};
   });
@@ -94,7 +156,7 @@ function GraphBody({
       {points.map((point, index) => (
         <Line key={`spoke-${index}`} from={center} to={point} color={COLORS.hair} thickness={SPOKE} />
       ))}
-      {graph.links.map((link, index) => (
+      {links.map((link, index) => (
         <Line
           key={`link-${index}`}
           from={points[link.a]}
@@ -112,13 +174,13 @@ function GraphBody({
         ]}>
         <Text style={styles.collectionLabel}>Collection</Text>
       </View>
-      {graph.themes.map((theme, index) => {
+      {themes.map((theme, index) => {
         const node = diameter(theme.size);
         return (
           <Pressable
             key={`theme-${index}`}
             testID={`superdigest-graph-theme-${index}`}
-            onPress={() => onOpenTheme(index)}
+            onPress={() => onDrill(index)}
             style={[
               styles.themeNode,
               {
@@ -129,7 +191,7 @@ function GraphBody({
                 borderRadius: node / 2,
               },
             ]}>
-            <Text style={styles.themeLabel} numberOfLines={2}>
+            <Text style={styles.themeLabel} numberOfLines={2} ellipsizeMode="tail">
               {leadLine(theme.label || 'Theme', LEAF)}
             </Text>
             <Text style={styles.themeCount}>{theme.size}</Text>
@@ -167,18 +229,20 @@ function Line({
     transform: [{rotate: `${angle}deg`}],
   };
   if (dashed) {
-    return (
-      <View
-        style={[base, {height: 0, borderTopWidth: thickness, borderColor: color, borderStyle: 'dashed'}]}
-      />
-    );
+    return <View style={[base, styles.dash, {borderTopWidth: thickness, borderColor: color}]} />;
   }
   return <View style={[base, {height: thickness, backgroundColor: color}]} />;
 }
 
 const styles = StyleSheet.create({
   panel: {flex: 1, backgroundColor: COLORS.paper},
-  bar: {paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm},
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+  },
   barTitle: {
     fontSize: 13,
     fontWeight: '700',
@@ -186,8 +250,23 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: COLORS.muted,
   },
+  filter: {flexDirection: 'row', borderWidth: 1, borderColor: COLORS.hair, borderRadius: 8, overflow: 'hidden'},
+  filterItem: {paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs},
+  filterItemOn: {backgroundColor: COLORS.ink},
+  filterText: {fontSize: 13, color: COLORS.ink},
+  filterTextOn: {fontSize: 13, color: COLORS.paper, fontWeight: '700'},
+  dash: {height: 0, borderStyle: 'dashed'},
   surface: {flex: 1, position: 'relative', overflow: 'hidden'},
   hint: {margin: SPACE.lg, fontSize: 16, color: COLORS.muted},
+  emptyHint: {
+    position: 'absolute',
+    left: SPACE.lg,
+    right: SPACE.lg,
+    bottom: SPACE.lg,
+    textAlign: 'center',
+    fontSize: 13,
+    color: COLORS.muted,
+  },
   collection: {
     position: 'absolute',
     alignItems: 'center',

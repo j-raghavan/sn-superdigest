@@ -413,7 +413,10 @@ export default function HomeScreen(): React.JSX.Element {
               {mapMode === 'tree' ? (
                 <KnowledgeTree themes={themes.slice(0, MAP_CAP)} onOpen={setDetail} />
               ) : mapMode === 'graph' ? (
-                <KnowledgeGraph onOpenTheme={index => onSelectTab(`theme-${index}`)} />
+                <KnowledgeGraph
+                  themes={themes}
+                  onOpenTheme={index => onSelectTab(`theme-${index}`)}
+                />
               ) : (
                 <KnowledgeTimeline
                   themes={themes}
