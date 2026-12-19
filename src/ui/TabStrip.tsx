@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {COLORS, SPACE} from './theme';
 
 export type Tab = {key: string; label: string; count?: number};
@@ -8,10 +8,12 @@ const TAB_WIDTH = 50;
 const TAB_HEIGHT = 168;
 const ROTOR_HEIGHT = 30;
 
-// The left edge of a ring binder: slim curved divider tabs, one per section,
-// evenly spaced down the edge. Each is a vertical capsule with its label (and
-// count) running bottom-to-top through the middle, like the printed tab on a
-// plastic index divider. The selected tab is filled dark; the rest are light.
+// The left edge of a ring binder: slim curved divider tabs, one per section.
+// Each is a vertical capsule with its label (and count) running bottom-to-top
+// through the middle, like the printed tab on a plastic index divider. The
+// selected tab is filled dark; the rest are light. The first and last tabs
+// (All and Map) are pinned to the top and bottom; the themes between them
+// scroll on their own, so the binder scales to a large collection.
 export default function TabStrip({
   tabs,
   selectedKey,
@@ -21,16 +23,29 @@ export default function TabStrip({
   selectedKey: string;
   onSelect: (key: string) => void;
 }): React.JSX.Element {
+  const first = tabs[0];
+  const last = tabs.length > 1 ? tabs[tabs.length - 1] : undefined;
+  const middle = tabs.slice(1, tabs.length > 1 ? -1 : undefined);
+
+  const button = (tab: Tab) => (
+    <TabButton
+      key={tab.key}
+      tab={tab}
+      selected={tab.key === selectedKey}
+      onSelect={onSelect}
+    />
+  );
+
   return (
     <View style={styles.strip} testID="superdigest-tabs">
-      {tabs.map(tab => (
-        <TabButton
-          key={tab.key}
-          tab={tab}
-          selected={tab.key === selectedKey}
-          onSelect={onSelect}
-        />
-      ))}
+      {first ? button(first) : null}
+      <ScrollView
+        style={styles.middle}
+        contentContainerStyle={styles.middleContent}
+        showsVerticalScrollIndicator={false}>
+        {middle.map(button)}
+      </ScrollView>
+      {last ? button(last) : null}
     </View>
   );
 }
@@ -66,8 +81,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.paper,
     alignItems: 'flex-start',
-    justifyContent: 'space-evenly',
     paddingVertical: SPACE.md,
+  },
+  middle: {alignSelf: 'stretch', flexGrow: 1, flexShrink: 1},
+  middleContent: {
+    flexGrow: 1,
+    alignItems: 'flex-start',
+    justifyContent: 'space-evenly',
+    paddingVertical: SPACE.sm,
   },
   // Flat against the binder's left edge, rounded on the side that faces the
   // spine, so each reads as a divider attached to the binder rather than a

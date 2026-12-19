@@ -55,6 +55,17 @@ test('fills the selected tab dark and leaves the rest light', () => {
   expect(tabStyle(renderer!, 'map').backgroundColor).toBe('#ececec'); // COLORS.fill
 });
 
+test('renders no flaps when there are no tabs', () => {
+  let renderer: ReactTestRenderer.ReactTestRenderer;
+  act(() => {
+    renderer = ReactTestRenderer.create(
+      <TabStrip tabs={[]} selectedKey="" onSelect={jest.fn()} />,
+    );
+  });
+  expect(renderer!.root.findByProps({testID: 'superdigest-tabs'})).toBeTruthy();
+  expect(renderer!.root.findAllByProps({testID: 'superdigest-tab-all'})).toHaveLength(0);
+});
+
 test('runs each label vertically through the middle of its tab', () => {
   let renderer: ReactTestRenderer.ReactTestRenderer;
   act(() => {
