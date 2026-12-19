@@ -6,6 +6,7 @@ import com.facebook.react.bridge.WritableMap
 import com.superdigest.engine.Cluster
 import com.superdigest.engine.Digest
 import com.superdigest.engine.DigestEngine
+import com.superdigest.engine.Flashcard
 import com.superdigest.engine.MapNode
 import com.superdigest.engine.Neighbour
 import com.superdigest.engine.Provenance
@@ -37,6 +38,19 @@ internal object EngineMarshal {
                     Arguments.createMap().apply {
                         putMap("digest", digest(result.digest))
                         putDouble("score", result.score)
+                    },
+                )
+            }
+        }
+
+    fun flashcards(items: List<Flashcard>): WritableArray =
+        Arguments.createArray().apply {
+            items.forEach { card ->
+                pushMap(
+                    Arguments.createMap().apply {
+                        putString("prompt", card.prompt)
+                        putString("answer", card.answer)
+                        putString("source", card.source)
                     },
                 )
             }

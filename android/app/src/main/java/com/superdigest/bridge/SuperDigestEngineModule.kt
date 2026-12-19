@@ -100,6 +100,15 @@ class SuperDigestEngineModule(
         promise.resolve(EngineMarshal.digests(engine.rediscover(count)))
     }
 
+    /** Resolves up to [count] cloze-deletion flashcards for active recall. */
+    @ReactMethod
+    fun flashcards(
+        count: Int,
+        promise: Promise,
+    ) {
+        promise.resolve(EngineMarshal.flashcards(engine.flashcards(count)))
+    }
+
     /** Resolves the best search matches for [query], up to [limit]. */
     @ReactMethod
     fun search(

@@ -8,7 +8,14 @@ import {
   View,
 } from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
-import {Cluster, Digest, SearchResult, Theme, engine} from '../native/engine';
+import {
+  Cluster,
+  Digest,
+  Flashcard,
+  SearchResult,
+  Theme,
+  engine,
+} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
 import {countLabel} from '../domain/relations';
 import {queryTerms} from '../domain/highlight';
@@ -55,6 +62,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [recent, setRecent] = useState<string[]>([]);
   const [scope, setScope] = useState<'theme' | 'all'>('all');
   const [rediscover, setRediscover] = useState<Digest[] | null>(null);
+  const [cards, setCards] = useState<Flashcard[] | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -110,6 +118,12 @@ export default function HomeScreen(): React.JSX.Element {
   const onRediscover = useCallback(async () => {
     setMenuOpen(false);
     setRediscover(await engine.rediscover());
+  }, []);
+
+  // Build cloze-deletion flashcards for active recall.
+  const onFlashcards = useCallback(async () => {
+    setMenuOpen(false);
+    setCards(await engine.flashcards());
   }, []);
 
   const onExportResearch = useCallback(async () => {
@@ -258,6 +272,9 @@ export default function HomeScreen(): React.JSX.Element {
       />
     );
   }
+  if (cards) {
+    return <FlashcardsPanel cards={cards} onClose={() => setCards(null)} />;
+  }
 
   return (
     <View style={styles.root}>
@@ -287,6 +304,12 @@ export default function HomeScreen(): React.JSX.Element {
             onPress={onRediscover}
             disabled={busy}>
             <Text style={styles.menuItem}>Rediscover</Text>
+          </Pressable>
+          <Pressable
+            testID="superdigest-flashcards"
+            onPress={onFlashcards}
+            disabled={busy}>
+            <Text style={styles.menuItem}>Flashcards</Text>
           </Pressable>
           <Pressable
             testID="superdigest-export-md"
@@ -727,6 +750,76 @@ function RediscoverPanel({
   );
 }
 
+// Steps through cloze-deletion flashcards one at a time for active recall: the
+// passage with a word hidden, a reveal, then the next card.
+function FlashcardsPanel({
+  cards,
+  onClose,
+}: {
+  cards: Flashcard[];
+  onClose: () => void;
+}): React.JSX.Element {
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const card = cards[index];
+
+  const next = useCallback(() => {
+    setRevealed(false);
+    setIndex(i => Math.min(i + 1, cards.length - 1));
+  }, [cards.length]);
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.brand}>Flashcards</Text>
+        <Pressable testID="superdigest-flashcards-back" onPress={onClose}>
+          <Text style={styles.action}>Back</Text>
+        </Pressable>
+      </View>
+      <View style={styles.body}>
+        <BinderRings />
+        <View style={styles.page}>
+          {card === undefined ? (
+            <Message text="No flashcards yet" />
+          ) : (
+            <View style={styles.cardArea} testID="superdigest-flashcard">
+              <Text style={styles.cardProgress}>
+                Card {index + 1} of {cards.length}
+              </Text>
+              <Text style={styles.cardPrompt}>{card.prompt}</Text>
+              {revealed ? (
+                <Text style={styles.cardAnswer} testID="superdigest-flashcard-answer">
+                  {card.answer}
+                </Text>
+              ) : (
+                <Pressable
+                  testID="superdigest-flashcard-reveal"
+                  style={[styles.decision, styles.decisionPrimary]}
+                  onPress={() => setRevealed(true)}>
+                  <Text style={styles.decisionPrimaryText}>Reveal</Text>
+                </Pressable>
+              )}
+              <Text style={styles.cardSource}>{card.source}</Text>
+              {index < cards.length - 1 ? (
+                <Pressable
+                  testID="superdigest-flashcard-next"
+                  style={styles.decision}
+                  onPress={next}>
+                  <Text style={styles.decisionText}>Next</Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.cardDone} testID="superdigest-flashcard-done">
+                  That is the last card.
+                </Text>
+              )}
+            </View>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function Message({text}: {text: string}): React.JSX.Element {
   return (
     <View style={styles.empty}>
@@ -792,6 +885,29 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   list: {flex: 1},
+  cardArea: {flex: 1, padding: SPACE.xl, alignItems: 'flex-start'},
+  cardProgress: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginBottom: SPACE.lg,
+  },
+  cardPrompt: {fontSize: 22, lineHeight: 32, color: COLORS.ink, marginBottom: SPACE.lg},
+  cardAnswer: {fontSize: 22, fontWeight: '700', color: COLORS.ink, marginBottom: SPACE.lg},
+  cardSource: {fontSize: 15, color: COLORS.muted, marginBottom: SPACE.lg},
+  cardDone: {fontSize: 15, color: COLORS.muted},
+  decision: {
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.sm,
+  },
+  decisionPrimary: {backgroundColor: COLORS.ink, borderColor: COLORS.ink, marginBottom: SPACE.lg},
+  decisionPrimaryText: {fontSize: 15, color: COLORS.paper, fontWeight: '600'},
+  decisionText: {fontSize: 15, color: COLORS.ink},
   rediscoverHint: {
     fontSize: 15,
     color: COLORS.muted,

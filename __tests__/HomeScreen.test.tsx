@@ -1,5 +1,6 @@
 const mockAll = jest.fn();
 const mockRediscover = jest.fn();
+const mockFlashcards = jest.fn();
 const mockRefresh = jest.fn();
 const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
@@ -29,6 +30,7 @@ jest.mock('../src/native/engine', () => ({
   engine: {
     all: () => mockAll(),
     rediscover: () => mockRediscover(),
+    flashcards: () => mockFlashcards(),
     refresh: () => mockRefresh(),
     importBackup: (path: string) => mockImportBackup(path),
     search: (query: string) => mockSearch(query),
@@ -55,6 +57,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockAll.mockReset();
   mockRediscover.mockReset().mockResolvedValue([]);
+  mockFlashcards.mockReset().mockResolvedValue([]);
   mockRefresh.mockReset().mockResolvedValue(0);
   mockImportBackup.mockReset();
   mockSearch.mockReset();
@@ -258,6 +261,48 @@ test('rediscover resurfaces older digests, opens one, and returns on Back', asyn
   expect(textOf(renderer.toJSON())).toContain('an older idea');
   await tap(renderer, 'superdigest-rediscover-back');
   expect(textOf(renderer.toJSON())).toContain('a note');
+});
+
+test('flashcards step through reveal and next, ending on the last card', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  mockFlashcards.mockResolvedValue([
+    {prompt: 'deep _____ matters', answer: 'work', source: 'Book p.1'},
+    {prompt: 'rest _____ too', answer: 'helps', source: 'Book p.2'},
+  ]);
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-flashcards');
+  expect(mockFlashcards).toHaveBeenCalled();
+  expect(textOf(renderer.toJSON())).toContain('deep _____ matters');
+  expect(textOf(renderer.toJSON())).toContain('Card 1 of 2');
+
+  // Reveal shows the hidden word.
+  await tap(renderer, 'superdigest-flashcard-reveal');
+  expect(textOf(renderer.toJSON())).toContain('work');
+
+  // Next moves to the second card, hiding the answer again.
+  await tap(renderer, 'superdigest-flashcard-next');
+  expect(textOf(renderer.toJSON())).toContain('rest _____ too');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-flashcard-answer'}),
+  ).toHaveLength(0);
+
+  // The last card has no Next, and says so.
+  expect(textOf(renderer.toJSON())).toContain('That is the last card.');
+
+  await tap(renderer, 'superdigest-flashcards-back');
+  expect(textOf(renderer.toJSON())).toContain('a note');
+});
+
+test('flashcards say so when there are none', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  mockFlashcards.mockResolvedValue([]);
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-flashcards');
+  expect(textOf(renderer.toJSON())).toContain('No flashcards yet');
 });
 
 test('rediscover says so when there is nothing to resurface', async () => {

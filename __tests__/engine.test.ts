@@ -3,6 +3,7 @@ const mockRefresh = jest.fn();
 const mockImportBackup = jest.fn();
 const mockAll = jest.fn();
 const mockRediscover = jest.fn();
+const mockFlashcards = jest.fn();
 const mockSearch = jest.fn();
 const mockRelated = jest.fn();
 
@@ -14,6 +15,7 @@ jest.mock('react-native', () => ({
       importBackup: (path: string) => mockImportBackup(path),
       all: () => mockAll(),
       rediscover: (count: number) => mockRediscover(count),
+      flashcards: (count: number) => mockFlashcards(count),
       search: (query: string, limit: number) => mockSearch(query, limit),
       related: (id: string, limit: number) => mockRelated(id, limit),
       map: () => mockMap(),
@@ -47,6 +49,7 @@ const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
 
 import {
+  DEFAULT_FLASHCARDS,
   DEFAULT_RELATED_LIMIT,
   DEFAULT_REDISCOVER,
   DEFAULT_SEARCH_LIMIT,
@@ -73,6 +76,7 @@ beforeEach(() => {
     mockImportBackup,
     mockAll,
     mockRediscover,
+    mockFlashcards,
     mockSearch,
     mockRelated,
     mockMap,
@@ -115,6 +119,12 @@ test('rediscover forwards the default count', async () => {
   mockRediscover.mockResolvedValue([]);
   await engine.rediscover();
   expect(mockRediscover).toHaveBeenCalledWith(DEFAULT_REDISCOVER);
+});
+
+test('flashcards forwards the default count', async () => {
+  mockFlashcards.mockResolvedValue([]);
+  await engine.flashcards();
+  expect(mockFlashcards).toHaveBeenCalledWith(DEFAULT_FLASHCARDS);
 });
 
 test('search forwards the query with the default limit', async () => {

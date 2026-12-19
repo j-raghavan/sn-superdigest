@@ -100,6 +100,15 @@ export type EngineStatus = {version: number; digestCount: number};
 export const DEFAULT_SEARCH_LIMIT = 50;
 export const DEFAULT_RELATED_LIMIT = 10;
 export const DEFAULT_REDISCOVER = 5;
+export const DEFAULT_FLASHCARDS = 20;
+
+// A cloze-deletion flashcard: a passage with one salient word hidden, the word
+// to recall, and where the passage came from.
+export type Flashcard = {
+  prompt: string;
+  answer: string;
+  source: string;
+};
 
 type SuperDigestEngineNative = {
   getStatus(): Promise<EngineStatus>;
@@ -107,6 +116,7 @@ type SuperDigestEngineNative = {
   importBackup(path: string): Promise<number>;
   all(): Promise<Digest[]>;
   rediscover(count: number): Promise<Digest[]>;
+  flashcards(count: number): Promise<Flashcard[]>;
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
   map(): Promise<MapNode[]>;
@@ -136,6 +146,9 @@ export const engine = {
   // A spread of older digests to revisit, for retention.
   rediscover: (count = DEFAULT_REDISCOVER): Promise<Digest[]> =>
     native.rediscover(count),
+  // Cloze-deletion flashcards from the digests, for active recall.
+  flashcards: (count = DEFAULT_FLASHCARDS): Promise<Flashcard[]> =>
+    native.flashcards(count),
   search: (query: string, limit = DEFAULT_SEARCH_LIMIT): Promise<SearchResult[]> =>
     native.search(query, limit),
   // The digests most related to this one, best first, each with the terms they share.

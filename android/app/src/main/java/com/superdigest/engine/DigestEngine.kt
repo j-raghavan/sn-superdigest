@@ -199,6 +199,9 @@ class DigestEngine {
      */
     fun exportResearch(): String = DigestExporter.toResearch(themeViews(), researchConnections())
 
+    /** Cloze-deletion flashcards from the digests, for active recall, up to [count]. */
+    fun flashcards(count: Int = DEFAULT_FLASHCARDS): List<Flashcard> = Flashcards.from(digests, count)
+
     private fun researchConnections(): List<ResearchConnection> {
         val byId = digests.associateBy { it.id }
         val seen = HashSet<String>()
@@ -222,5 +225,8 @@ class DigestEngine {
 
         /** How many digests to resurface for rediscovery by default. */
         const val DEFAULT_REDISCOVER = 5
+
+        /** How many flashcards to build by default. */
+        const val DEFAULT_FLASHCARDS = 20
     }
 }

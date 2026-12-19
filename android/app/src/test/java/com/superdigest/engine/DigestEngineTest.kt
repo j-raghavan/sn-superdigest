@@ -188,6 +188,15 @@ class DigestEngineTest {
     }
 
     @Test
+    fun flashcardsBuildClozeCardsFromTheDigests() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "deep work builds concentration")))
+        val cards = engine.flashcards()
+        assertEquals("concentration", cards.first().answer)
+        assertTrue(cards.first().prompt.contains("_____"))
+    }
+
+    @Test
     fun exportResearchGroupsThemesAndTheConfirmedConnections() {
         val engine = DigestEngine()
         engine.load(
