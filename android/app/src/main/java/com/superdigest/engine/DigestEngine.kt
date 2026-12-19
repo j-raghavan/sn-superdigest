@@ -1,5 +1,8 @@
 package com.superdigest.engine
 
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+
 /**
  * The on-device engine that holds the imported digests and answers queries over
  * them. v0.1 starts empty; import lands here, and search, related-digests and
@@ -171,27 +174,45 @@ class DigestEngine {
     fun clusterKey(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): String =
         "$SCHEMA_VERSION:$ALGORITHM_VERSION:$edgeThreshold:${contentFingerprint()}"
 
-    // An order-independent fingerprint over each digest's id and discovery
-    // content, so the snapshot is rebuilt when the words that drive clustering
-    // change, and only then (not on a mere timestamp bump). Cheap: one pass, no
-    // tokenizing. Risk is only in the safe direction, a needless rebuild.
-    private fun contentFingerprint(): Long {
-        var acc = SIGNATURE_SEED + digests.size
-        for (digest in digests) {
-            acc += digest.id.hashCode().toLong() * SIGNATURE_MIX + digest.discoveryText().hashCode().toLong()
+    // A fingerprint over the digests in order, each field length-prefixed, so the
+    // snapshot is rebuilt whenever the content that drives clustering changes, and
+    // only then (not on a mere timestamp bump). Length-prefixing binds every field
+    // to its digest and to its neighbours, so neither moving content between ids
+    // (id 1 and id 2 swapping text) nor reordering the collection can collide onto
+    // the same key, both of which a summed hash of separate id and text hashes
+    // would miss. Order is kept because the clusterer visits digests in order, so a
+    // different order can cluster differently and must rebuild. SHA-256 over the
+    // corpus is cheap next to the clustering it saves.
+    private fun contentFingerprint(): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+
+        fun put(value: String) {
+            val bytes = value.toByteArray(Charsets.UTF_8)
+            digest.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+            digest.update(bytes)
         }
-        return acc
+        put(digests.size.toString())
+        for (entry in digests) {
+            put(entry.id)
+            put(entry.text)
+            put(entry.comment)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     /**
      * A serialized snapshot of the current themes for [edgeThreshold], computing
-     * them first if they are not cached. Producing it marks the clusters as
-     * persisted, so [clustersNeedPersist] reports no further save is due.
+     * them first if they are not cached. This does not mark the clusters
+     * persisted: the caller calls [markClustersPersisted] only once the write to
+     * disk has succeeded, so a failed write leaves [clustersNeedPersist] true and
+     * the save is retried rather than silently lost.
      */
-    fun clusterSnapshot(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): String {
-        val snapshot = ClusterSnapshot.encode(clusterKey(edgeThreshold), clusters(edgeThreshold))
+    fun clusterSnapshot(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): String =
+        ClusterSnapshot.encode(clusterKey(edgeThreshold), clusters(edgeThreshold))
+
+    /** Record that the current clusters have been saved; call only after the snapshot write succeeds. */
+    fun markClustersPersisted() {
         clustersPersisted = true
-        return snapshot
     }
 
     /**
@@ -206,11 +227,28 @@ class DigestEngine {
         edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD,
     ): Boolean {
         val restored = ClusterSnapshot.decode(serialized, clusterKey(edgeThreshold), digests.associateBy { it.id })
-        if (restored == null) return false
+        if (restored == null || !coversEveryDigestOnce(restored)) return false
         clusterCache = restored
         clusterThreshold = edgeThreshold
         clustersPersisted = true
         return true
+    }
+
+    // Clustering is a complete partition: groupByLabel puts every digest in exactly
+    // one cluster. So a sound snapshot's members are every loaded digest, once. This
+    // rejects a snapshot that, despite a matching key, does not cover the corpus
+    // exactly (a defence against a weakened key or a hand-built file), rather than
+    // showing themes that silently drop or double-count digests.
+    private fun coversEveryDigestOnce(clusters: List<Cluster>): Boolean {
+        val ids = HashSet<String>()
+        var total = 0
+        for (cluster in clusters) {
+            for (member in cluster.members) {
+                ids.add(member.id)
+                total++
+            }
+        }
+        return total == digests.size && ids.size == digests.size
     }
 
     /** Whether a fresh clustering has been computed that is not yet saved to a snapshot. */

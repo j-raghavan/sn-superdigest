@@ -148,7 +148,7 @@ class DigestEngineTest {
     }
 
     @Test
-    fun freshClustersNeedPersistingUntilSnapshotted() {
+    fun freshClustersNeedPersistingUntilTheWriteIsConfirmed() {
         val engine = DigestEngine()
         engine.load(listOf(digest("1", "deep work focus"), digest("2", "deep work attention")))
 
@@ -156,8 +156,68 @@ class DigestEngineTest {
         assertFalse(engine.clustersNeedPersist())
         engine.clusters()
         assertTrue(engine.clustersNeedPersist())
+        // Serializing alone does not clear the flag: it clears only when the caller
+        // confirms the write succeeded, so a failed write is retried, not lost.
         engine.clusterSnapshot()
+        assertTrue(engine.clustersNeedPersist())
+        engine.markClustersPersisted()
         assertFalse(engine.clustersNeedPersist())
+    }
+
+    @Test
+    fun movingContentBetweenIdsRejectsTheSnapshot() {
+        // Two digests swap their text while keeping their ids. A fingerprint that
+        // summed id and text hashes separately would produce the same key for both
+        // collections; binding each field per digest keeps the keys distinct, so
+        // the now-wrong snapshot is rejected and the themes rebuild.
+        val snapshot = DigestEngine().apply { load(listOf(digest("1", "alpha"), digest("2", "beta"))) }.clusterSnapshot()
+
+        val swapped = DigestEngine().apply { load(listOf(digest("1", "beta"), digest("2", "alpha"))) }
+
+        assertFalse(swapped.restoreClusters(snapshot))
+    }
+
+    @Test
+    fun reorderingTheSameDigestsRejectsTheSnapshot() {
+        // The clusterer visits digests in order, so a different order can cluster
+        // differently; the key is order-sensitive, so a reorder rebuilds.
+        val one = digest("1", "alpha")
+        val two = digest("2", "beta")
+        val snapshot = DigestEngine().apply { load(listOf(one, two)) }.clusterSnapshot()
+
+        val reordered = DigestEngine().apply { load(listOf(two, one)) }
+
+        assertFalse(reordered.restoreClusters(snapshot))
+    }
+
+    @Test
+    fun aSnapshotThatDoesNotCoverEveryDigestIsRejected() {
+        val a = digest("1", "deep work focus")
+        val b = digest("2", "deep work attention")
+        val c = digest("3", "gardening tomatoes soil")
+        val engine = DigestEngine().apply { load(listOf(a, b, c)) }
+
+        // A snapshot with the matching key but missing digest 3: clustering is a
+        // complete partition, so a membership that does not cover the corpus
+        // exactly is rejected rather than shown with digests silently dropped.
+        val partial = ClusterSnapshot.encode(engine.clusterKey(), listOf(Cluster("x", listOf("x"), "x", listOf(a, b))))
+
+        assertFalse(engine.restoreClusters(partial))
+    }
+
+    @Test
+    fun aSnapshotThatDoubleCountsADigestIsRejected() {
+        val a = digest("1", "deep work focus")
+        val b = digest("2", "deep work attention")
+        val c = digest("3", "gardening tomatoes soil")
+        val engine = DigestEngine().apply { load(listOf(a, b, c)) }
+
+        // Three members, but one digest appears twice and another is missing: the
+        // count matches the corpus yet the membership is not the complete partition
+        // clustering guarantees, so it is rejected rather than shown double-counted.
+        val doubled = ClusterSnapshot.encode(engine.clusterKey(), listOf(Cluster("x", listOf("x"), "x", listOf(a, a, b))))
+
+        assertFalse(engine.restoreClusters(doubled))
     }
 
     @Test

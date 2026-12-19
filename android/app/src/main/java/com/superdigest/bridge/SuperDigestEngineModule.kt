@@ -103,17 +103,25 @@ class SuperDigestEngineModule(
     /**
      * Saves the themes once they have been freshly computed, so the next launch
      * can reload them. Does nothing when the cache was itself restored from a
-     * snapshot or is empty. A failed write deletes the partial file rather than
-     * leaving a corrupt snapshot, and never fails the call: the only cost is a
-     * rebuild next launch.
+     * snapshot or is empty. Writes to a temporary file and atomically renames it
+     * over the snapshot, so a reader never sees a half-written file, and marks the
+     * clusters persisted only once that succeeds, so a failed write leaves the
+     * computed clusters in memory and is retried rather than silently lost. Never
+     * fails the call: the only cost of a failure is a rebuild next launch.
      */
     private fun persistClusters() {
         if (!engine.clustersNeedPersist()) return
         val file = File(reactApplicationContext.filesDir, CLUSTERS_FILE)
+        val temp = File(reactApplicationContext.filesDir, "$CLUSTERS_FILE.tmp")
         try {
-            file.writeText(engine.clusterSnapshot())
+            temp.writeText(engine.clusterSnapshot())
+            if (temp.renameTo(file)) {
+                engine.markClustersPersisted()
+            } else {
+                temp.delete()
+            }
         } catch (ignored: IOException) {
-            file.delete()
+            temp.delete()
         }
     }
 
