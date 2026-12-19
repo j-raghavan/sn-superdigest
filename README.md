@@ -4,7 +4,9 @@
 
 A plugin for Supernote that helps you make sense of your Digests together.
 
-![A walk through SuperDigest](docs/screenshots/intro.gif)
+<p align="center">
+  <img src="docs/screenshots/intro.gif" width="420" alt="A walk through SuperDigest">
+</p>
 
 Supernote's Digest is great at capturing passages: bracket some text in a PDF or
 EPUB, recognize a bit of handwriting, type a note, and it lands in the Digest
@@ -29,99 +31,51 @@ It runs entirely on the device. No account, no cloud, no API key.
 
 ## A walk through the app
 
-These are screenshots from my own device, 17 digests across 4 themes it worked
-out on its own.
+Screenshots from my own device, 17 digests across 4 themes it worked out on its
+own. The home screen is a book-like, two-column reading page; the first run
+tours every control; themes, search, connections, recall and a three-way
+knowledge map sit on top.
 
-### A reading page, not a list
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01-all-digests.png" width="190"><br><sub>Browse: a reading page</sub></td>
+    <td align="center"><img src="docs/screenshots/02-more-menu.png" width="190"><br><sub>The More menu</sub></td>
+    <td align="center"><img src="docs/screenshots/03-help-welcome.png" width="190"><br><sub>First-run tour</sub></td>
+    <td align="center"><img src="docs/screenshots/04-help-zoom-tabs.png" width="190"><br><sub>Tour: the tabs</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/05-help-zoom-search.png" width="190"><br><sub>Tour: search</sub></td>
+    <td align="center"><img src="docs/screenshots/06-help-recap-map.png" width="190"><br><sub>Tour: annotated recap</sub></td>
+    <td align="center"><img src="docs/screenshots/07-theme.png" width="190"><br><sub>A theme it found</sub></td>
+    <td align="center"><img src="docs/screenshots/08-search.png" width="190"><br><sub>Search as you type</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/09-digest-detail.png" width="190"><br><sub>A digest in full</sub></td>
+    <td align="center"><img src="docs/screenshots/10-connections.png" width="190"><br><sub>Connections, explained</sub></td>
+    <td align="center"><img src="docs/screenshots/11-rediscover.png" width="190"><br><sub>Rediscover</sub></td>
+    <td align="center"><img src="docs/screenshots/12-flashcards.png" width="190"><br><sub>Flashcards</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/13-map-tree.png" width="190"><br><sub>Map: tree</sub></td>
+    <td align="center"><img src="docs/screenshots/14-map-graph.png" width="190"><br><sub>Map: graph</sub></td>
+    <td align="center"><img src="docs/screenshots/14b-map-graph-passages.png" width="190"><br><sub>Graph: a theme's passages</sub></td>
+    <td align="center"><img src="docs/screenshots/15-map-timeline.png" width="190"><br><sub>Map: timeline</sub></td>
+  </tr>
+</table>
 
-![All digests](docs/screenshots/01-all-digests.png)
+A few things worth calling out. Themes are clustered and named automatically from
+the words the digests share, I never tag anything by hand. Related ideas lean on
+the distinctive words two passages share, not the ones half the collection uses,
+so the links stay meaningful, each with the reason it connects and a jump back to
+its source. The map draws the collection three ways: a tree from a root out to a
+branch per theme, a graph with the themes on spokes and cross-theme links
+(dashed for suggested, solid for confirmed) that you can filter and drill into,
+and a timeline that places a dot for every captured passage along a dated axis.
 
-The home screen is a ring binder. Curved divider tabs run down the left edge,
-one per section, with the label set vertically through the middle like a printed
-index tab, and the selected tab filled dark. The page on the right lays the
-digests out in a two-column serif grid with the source and page under each
-passage, so it reads like a page of a book rather than a settings list. A
-"handwritten" badge marks the digests that came from my own annotations, and a
-column toggle gives me a wider single column when I want it.
-
-### Everything else is in the More menu
-
-![The More menu](docs/screenshots/02-more-menu.png)
-
-More is where the rest lives: import a backup, open the tour again, Rediscover,
-Flashcards, and three exports (Markdown, JSON, and a longer research document).
-The menu closes as soon as I tap anywhere else.
-
-### A tour the first time I open it
-
-![Welcome](docs/screenshots/03-help-welcome.png)
-![The tabs, zoomed in](docs/screenshots/04-help-zoom-tabs.png)
-![Search, zoomed in](docs/screenshots/05-help-zoom-search.png)
-![The whole screen, annotated](docs/screenshots/06-help-recap-map.png)
-
-The first time I open the plugin it walks me through the screen one control at a
-time. Each card zooms into a single button or area, says what it does, and lets
-me move at my own pace with Back and Next, or Skip whenever I have seen enough.
-The last card pulls back and shows the whole screen annotated. It sizes itself to
-the device, comes back after I reinstall, and I can reopen it any time from More.
-
-### Themes it finds on its own
-
-![A theme page](docs/screenshots/07-theme.png)
-
-SuperDigest clusters the digests by the terms they share and names each cluster
-from its top keywords, here AI Trends, Machine Learning, Artificial Intelligence,
-and Self Supervision. Opening a theme shows a representative excerpt and just
-that theme's digests, and I can Rename, Pin, or Merge a theme. I never tag
-anything by hand; the themes appear and update as the collection changes.
-
-### Search
-
-![Search](docs/screenshots/08-search.png)
-
-A search box filters the whole collection as I type, over the passage text, my
-own notes, and the sources together, and highlights the matched term in each hit.
-
-### Every digest, in full, with its links
-
-![Digest detail](docs/screenshots/09-digest-detail.png)
-![Connections, explained](docs/screenshots/10-connections.png)
-
-Opening a digest shows the full passage, its annotations, and a set of related
-ideas, each with the reason it connects and a jump back to its source. "Explore
-connections" opens the full view, grouped into across sources and same document,
-where I can confirm a link or dismiss it. The suggestions lean on the
-distinctive words two passages share, not the ones half the collection uses, so
-the links stay meaningful.
-
-### Rediscover and Flashcards
-
-![Rediscover](docs/screenshots/11-rediscover.png)
-![Flashcards](docs/screenshots/12-flashcards.png)
-
-Rediscover pulls a spread of older notes back up for a second look. Flashcards
-blank a key term from a passage so I can try to recall it, then reveal the answer.
-
-### A knowledge map, three ways
-
-![Tree](docs/screenshots/13-map-tree.png)
-![Graph](docs/screenshots/14-map-graph.png)
-![A theme's passages in the graph](docs/screenshots/14b-map-graph-passages.png)
-![Timeline](docs/screenshots/15-map-timeline.png)
-
-The Map tab draws the collection three ways. Tree runs from a SuperDigest root
-out to a branch per theme. Graph puts the collection at the hub with the themes
-on spokes and cross-theme links between them, dashed for suggested and solid for
-confirmed, with a filter to narrow to just one kind. Tapping a theme drops into
-its own passages, ringed around the theme, and tapping one traces its
-connections and counts the related passages that sit in other themes. Timeline
-lays each theme along a dated axis, a dot for every captured passage over a faint
-line for the theme's span, so I can see when the reading in a theme actually
-happened.
-
-### Every screen
-
-![Every screen in SuperDigest](docs/screenshots/tour.gif)
+<p align="center">
+  <img src="docs/screenshots/tour.gif" width="320" alt="Every screen in SuperDigest"><br>
+  <sub>Every screen, in sequence</sub>
+</p>
 
 ## How it works
 
@@ -156,6 +110,14 @@ npm run build                              # produces build/outputs/SuperDigest.
 ```
 
 Install the `.snplg` on the device from Settings → Apps → Plugins.
+
+## Credits
+
+The hand-drawn arrows and lettering in the first-run tour and the annotated
+overview are set in [Virgil](https://github.com/excalidraw/virgil), Excalidraw's
+hand-drawn font, bundled at `scripts/fonts/Virgil-Regular.ttf` under the SIL Open
+Font License 1.1 (see
+[`scripts/fonts/Virgil-OFL.txt`](scripts/fonts/Virgil-OFL.txt)).
 
 ## License
 
