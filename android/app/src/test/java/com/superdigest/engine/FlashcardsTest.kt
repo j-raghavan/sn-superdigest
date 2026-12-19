@@ -34,11 +34,37 @@ class FlashcardsTest {
     }
 
     @Test
-    fun blanksTheWordCaseInsensitivelyAndOnlyOnce() {
+    fun blanksTheWordCaseInsensitivelyAndKeepsItsSpelling() {
         val cards = Flashcards.from(listOf(digest("1", "Resilience and resilience again")), 10)
-        assertEquals("resilience", cards.first().answer)
+        // The answer keeps the word's original spelling, not a lowercased token.
+        assertEquals("Resilience", cards.first().answer)
         // Only the first occurrence is blanked.
         assertEquals("_____ and resilience again", cards.first().prompt)
+    }
+
+    @Test
+    fun scopesTheCardToOneSentenceNotTheWholePassage() {
+        val passage =
+            "The opening sentence is about concentration. " +
+                "A second sentence follows here. And a third sentence too."
+        val card = Flashcards.from(listOf(digest("1", passage)), 10).first()
+
+        assertTrue(card.prompt.contains("_____"))
+        // Later sentences are not dragged into the card.
+        assertTrue(!card.prompt.contains("second sentence"))
+        assertTrue(!card.prompt.contains("third sentence"))
+    }
+
+    @Test
+    fun clampsAVeryLongSentenceToAWindowAroundTheWord() {
+        val filler = "lorem ".repeat(40)
+        val card = Flashcards.from(listOf(digest("1", filler + "extraordinarily " + filler)), 10).first()
+
+        assertEquals("extraordinarily", card.answer)
+        assertTrue(card.prompt.contains("_____"))
+        // The card stays short and is marked as a window.
+        assertTrue(card.prompt.length <= 220)
+        assertTrue(card.prompt.contains("..."))
     }
 
     @Test

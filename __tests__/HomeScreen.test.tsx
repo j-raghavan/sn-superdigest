@@ -277,7 +277,10 @@ test('flashcards step through reveal and next, ending on the last card', async (
   expect(textOf(renderer.toJSON())).toContain('deep _____ matters');
   expect(textOf(renderer.toJSON())).toContain('Card 1 of 2');
 
-  // Reveal shows the hidden word.
+  // Next appears only after revealing, so recall comes first.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-flashcard-next'}),
+  ).toHaveLength(0);
   await tap(renderer, 'superdigest-flashcard-reveal');
   expect(textOf(renderer.toJSON())).toContain('work');
 
@@ -288,7 +291,9 @@ test('flashcards step through reveal and next, ending on the last card', async (
     renderer.root.findAllByProps({testID: 'superdigest-flashcard-answer'}),
   ).toHaveLength(0);
 
-  // The last card has no Next, and says so.
+  // Revealing the last card shows there is no next.
+  await tap(renderer, 'superdigest-flashcard-reveal');
+  expect(textOf(renderer.toJSON())).toContain('helps');
   expect(textOf(renderer.toJSON())).toContain('That is the last card.');
 
   await tap(renderer, 'superdigest-flashcards-back');

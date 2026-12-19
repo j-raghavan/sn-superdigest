@@ -786,32 +786,40 @@ function FlashcardsPanel({
               <Text style={styles.cardProgress}>
                 Card {index + 1} of {cards.length}
               </Text>
-              <Text style={styles.cardPrompt}>{card.prompt}</Text>
-              {revealed ? (
-                <Text style={styles.cardAnswer} testID="superdigest-flashcard-answer">
-                  {card.answer}
-                </Text>
-              ) : (
-                <Pressable
-                  testID="superdigest-flashcard-reveal"
-                  style={[styles.decision, styles.decisionPrimary]}
-                  onPress={() => setRevealed(true)}>
-                  <Text style={styles.decisionPrimaryText}>Reveal</Text>
-                </Pressable>
-              )}
-              <Text style={styles.cardSource}>{card.source}</Text>
-              {index < cards.length - 1 ? (
-                <Pressable
-                  testID="superdigest-flashcard-next"
-                  style={styles.decision}
-                  onPress={next}>
-                  <Text style={styles.decisionText}>Next</Text>
-                </Pressable>
-              ) : (
-                <Text style={styles.cardDone} testID="superdigest-flashcard-done">
-                  That is the last card.
-                </Text>
-              )}
+              <ScrollView style={styles.cardScroll}>
+                <Text style={styles.cardPrompt}>{card.prompt}</Text>
+                {revealed ? (
+                  <Text
+                    style={styles.cardAnswer}
+                    testID="superdigest-flashcard-answer">
+                    {card.answer}
+                  </Text>
+                ) : null}
+                <Text style={styles.cardSource}>{card.source}</Text>
+              </ScrollView>
+              <View style={styles.cardControls}>
+                {revealed ? (
+                  index < cards.length - 1 ? (
+                    <Pressable
+                      testID="superdigest-flashcard-next"
+                      style={[styles.decision, styles.decisionPrimary]}
+                      onPress={next}>
+                      <Text style={styles.decisionPrimaryText}>Next</Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={styles.cardDone} testID="superdigest-flashcard-done">
+                      That is the last card.
+                    </Text>
+                  )
+                ) : (
+                  <Pressable
+                    testID="superdigest-flashcard-reveal"
+                    style={[styles.decision, styles.decisionPrimary]}
+                    onPress={() => setRevealed(true)}>
+                    <Text style={styles.decisionPrimaryText}>Reveal</Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
           )}
         </View>
@@ -850,17 +858,25 @@ const styles = StyleSheet.create({
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
   menu: {
     position: 'absolute',
-    top: 64,
+    top: 72,
     right: SPACE.lg,
     zIndex: 10,
+    minWidth: 340,
     backgroundColor: COLORS.paper,
     borderWidth: 1,
     borderColor: COLORS.edge,
     borderRadius: RADIUS,
-    paddingHorizontal: SPACE.lg,
-    paddingVertical: SPACE.md,
+    paddingHorizontal: SPACE.sm,
+    paddingVertical: SPACE.sm,
   },
-  menuItem: {fontSize: 16, color: COLORS.ink, paddingVertical: SPACE.sm},
+  menuItem: {
+    fontSize: 20,
+    color: COLORS.ink,
+    paddingVertical: SPACE.md,
+    paddingHorizontal: SPACE.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.hair,
+  },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -885,7 +901,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   list: {flex: 1},
-  cardArea: {flex: 1, padding: SPACE.xl, alignItems: 'flex-start'},
+  cardArea: {flex: 1, padding: SPACE.xl},
   cardProgress: {
     fontSize: 13,
     fontWeight: '700',
@@ -894,20 +910,27 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginBottom: SPACE.lg,
   },
-  cardPrompt: {fontSize: 22, lineHeight: 32, color: COLORS.ink, marginBottom: SPACE.lg},
-  cardAnswer: {fontSize: 22, fontWeight: '700', color: COLORS.ink, marginBottom: SPACE.lg},
+  cardScroll: {flex: 1},
+  cardPrompt: {fontSize: 24, lineHeight: 36, color: COLORS.ink, marginBottom: SPACE.lg},
+  cardAnswer: {fontSize: 24, fontWeight: '700', color: COLORS.ink, marginBottom: SPACE.lg},
   cardSource: {fontSize: 15, color: COLORS.muted, marginBottom: SPACE.lg},
+  cardControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingTop: SPACE.lg,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.hair,
+  },
   cardDone: {fontSize: 15, color: COLORS.muted},
   decision: {
     borderWidth: 1,
     borderColor: COLORS.line,
     borderRadius: RADIUS,
     paddingHorizontal: SPACE.lg,
-    paddingVertical: SPACE.sm,
+    paddingVertical: SPACE.md,
   },
-  decisionPrimary: {backgroundColor: COLORS.ink, borderColor: COLORS.ink, marginBottom: SPACE.lg},
-  decisionPrimaryText: {fontSize: 15, color: COLORS.paper, fontWeight: '600'},
-  decisionText: {fontSize: 15, color: COLORS.ink},
+  decisionPrimary: {backgroundColor: COLORS.ink, borderColor: COLORS.ink},
+  decisionPrimaryText: {fontSize: 17, color: COLORS.paper, fontWeight: '600'},
   rediscoverHint: {
     fontSize: 15,
     color: COLORS.muted,
