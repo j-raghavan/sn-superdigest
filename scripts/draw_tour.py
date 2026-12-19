@@ -119,9 +119,10 @@ def draw_step(shot, index, total, title, body, crop, highlight):
     draw = ImageDraw.Draw(image)
     title_font = ImageFont.truetype(str(FONT), 46)
     body_font = ImageFont.truetype(str(FONT), 30)
-    step_font = ImageFont.truetype(str(FONT), 26)
 
-    draw.text((CANVAS[0] - MARGIN, 40), f"{index} / {total}", font=step_font, fill=SUBTLE, anchor="ra")
+    # No step counter is drawn here: HelpOverlay renders the live "n / N" footer,
+    # which is the single source of truth for progress (it also counts the final
+    # overview slide, so a baked-in count would disagree with it).
     draw.text((MARGIN, 44), title, font=title_font, fill=TITLE_INK)
     y = 120
     for line in wrap(draw, body, body_font, CANVAS[0] - 2 * MARGIN):
