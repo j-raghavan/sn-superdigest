@@ -20,7 +20,7 @@ class NearDuplicateFinder(
     private val threshold: Double = DEFAULT_THRESHOLD,
 ) {
     fun groups(): List<DuplicateGroup> {
-        val normalized = digests.map { Tokenizer.tokenize(it.indexableText()) }
+        val normalized = digests.map { Tokenizer.tokenize(it.discoveryText()) }
         val parent = IntArray(digests.size) { it }
         for (i in digests.indices) {
             for (j in i + 1 until digests.size) {

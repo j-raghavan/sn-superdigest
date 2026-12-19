@@ -50,7 +50,7 @@ class DigestTest {
     }
 
     @Test
-    fun indexableTextOmitsTheUntitledPlaceholderSoUntitledDigestsDoNotLookAlike() {
+    fun searchTextOmitsTheUntitledPlaceholderSoUntitledDigestsDoNotLookAlike() {
         val untitled =
             Digest(
                 id = "kb-1",
@@ -67,14 +67,14 @@ class DigestTest {
                 modifiedAt = 0L,
                 hasHandwriting = true,
             )
-        val indexed = untitled.indexableText()
-        assertEquals("a sketch", indexed.trim())
-        assertFalse(indexed.lowercase().contains("untitled"))
-        assertFalse(indexed.lowercase().contains("digest"))
+        val searched = untitled.searchText()
+        assertEquals("a sketch", searched.trim())
+        assertFalse(searched.lowercase().contains("untitled"))
+        assertFalse(searched.lowercase().contains("digest"))
     }
 
     @Test
-    fun indexableTextKeepsARealDocumentName() {
+    fun searchTextKeepsTheDocumentNameButDiscoveryTextDropsIt() {
         val named =
             Digest(
                 id = "kb-2",
@@ -91,7 +91,8 @@ class DigestTest {
                 modifiedAt = 0L,
                 hasHandwriting = false,
             )
-        assertEquals("a passage note Clean Code", named.indexableText())
+        assertEquals("a passage note Clean Code", named.searchText())
+        assertEquals("a passage note", named.discoveryText())
     }
 
     @Test

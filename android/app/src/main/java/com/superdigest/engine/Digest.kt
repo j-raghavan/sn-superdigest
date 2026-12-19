@@ -52,10 +52,9 @@ data class Digest(
 )
 
 /**
- * The display name shown when a source path yields no name of its own. This is a
- * synthetic label for the UI, not content the user wrote, so [indexableText]
- * keeps it out of the index: otherwise every untitled digest would share this
- * phrase, cluster together, and the theme would be labelled "Untitled Digest".
+ * The display name shown when a source path yields no name of its own. A
+ * synthetic label, not text the user wrote, so it is excluded from both the
+ * search and the discovery text below.
  */
 const val UNTITLED_DIGEST = "Untitled Digest"
 
@@ -73,14 +72,20 @@ fun documentNameFromPath(path: String): String {
 }
 
 /**
- * The text a digest is indexed and compared by: its captured content, its
- * comment and its source document name. Shared by the search index and the
- * similarity model so the two always tokenize the same thing. The
- * [UNTITLED_DIGEST] placeholder is excluded, because it is a display label the
- * plugin invents, not text from the source; indexing it would make every
- * untitled digest look alike and pollute theme names.
+ * The text a digest is found by in full-text search: its captured content, its
+ * comment and its source document name (so a highlight is reachable by the title
+ * of the book it came from), minus the synthetic [UNTITLED_DIGEST] placeholder.
  */
-internal fun Digest.indexableText(): String {
+internal fun Digest.searchText(): String {
     val name = if (provenance.documentName == UNTITLED_DIGEST) "" else provenance.documentName
     return "$text $comment $name"
 }
+
+/**
+ * The text a digest is compared and clustered by: the user's own content and
+ * comment only. The document name is deliberately left out of discovery. Several
+ * unrelated highlights from one book share its filename but nothing else; indexing
+ * that name would hand them the book's title as shared keywords and pull them into
+ * one theme. The name stays available to search through [searchText].
+ */
+internal fun Digest.discoveryText(): String = "$text $comment"

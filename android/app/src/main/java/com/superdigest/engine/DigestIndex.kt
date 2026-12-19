@@ -25,7 +25,7 @@ class DigestIndex(
     private fun buildPostings(): Map<String, MutableMap<Int, Int>> {
         val result = HashMap<String, MutableMap<Int, Int>>()
         digests.forEachIndexed { position, digest ->
-            for (term in Tokenizer.tokenize(digest.indexableText())) {
+            for (term in Tokenizer.tokenize(digest.searchText())) {
                 val counts = result.getOrPut(term) { HashMap() }
                 counts[position] = (counts[position] ?: 0) + 1
             }
