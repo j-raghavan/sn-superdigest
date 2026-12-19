@@ -4,7 +4,10 @@
  * HomeScreen.test.tsx; here the engine is mocked empty.
  */
 jest.mock('sn-plugin-lib', () => ({
-  PluginManager: {closePluginView: jest.fn().mockResolvedValue(true)},
+  PluginManager: {
+    closePluginView: jest.fn().mockResolvedValue(true),
+    getPluginDirPath: jest.fn().mockResolvedValue(null),
+  },
 }));
 
 jest.mock('../src/native/engine', () => ({

@@ -20,7 +20,10 @@ const mockPickBackup = jest.fn();
 const mockOpenSource = jest.fn();
 
 jest.mock('sn-plugin-lib', () => ({
-  PluginManager: {closePluginView: jest.fn()},
+  PluginManager: {
+    closePluginView: jest.fn(),
+    getPluginDirPath: jest.fn().mockResolvedValue('/plugin/dir'),
+  },
 }));
 
 jest.mock('../src/native/host', () => ({
@@ -47,8 +50,8 @@ jest.mock('../src/native/engine', () => ({
     unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
     exportResearch: () => mockExportResearch(),
-    helpSeen: () => mockHelpSeen(),
-    markHelpSeen: () => mockMarkHelpSeen(),
+    helpSeen: (dir: string | null) => mockHelpSeen(dir),
+    markHelpSeen: (dir: string | null) => mockMarkHelpSeen(dir),
   },
 }));
 
@@ -279,8 +282,10 @@ test('the help tour opens on its own the first time and records being seen', asy
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-help'}),
   ).not.toHaveLength(0);
+  // The first-open check uses the plugin's own directory, so it resets on reinstall.
+  expect(mockHelpSeen).toHaveBeenCalledWith('/plugin/dir');
   await tap(renderer, 'superdigest-help-done');
-  expect(mockMarkHelpSeen).toHaveBeenCalled();
+  expect(mockMarkHelpSeen).toHaveBeenCalledWith('/plugin/dir');
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-help'}),
   ).toHaveLength(0);

@@ -125,8 +125,8 @@ type SuperDigestEngineNative = {
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
   setLinkType(a: string, b: string, type: string): Promise<void>;
   exportResearch(): Promise<string>;
-  helpSeen(): Promise<boolean>;
-  markHelpSeen(): Promise<void>;
+  helpSeen(dir: string | null): Promise<boolean>;
+  markHelpSeen(dir: string | null): Promise<void>;
   renameTheme(signature: string, name: string): Promise<void>;
   pinTheme(signature: string, pin: boolean): Promise<void>;
   mergeThemes(a: string, b: string): Promise<void>;
@@ -194,8 +194,11 @@ export const engine = {
   // Write a research document (themes with their passages and the confirmed
   // connections between them); resolves the file's path on the device.
   exportResearch: (): Promise<string> => native.exportResearch(),
-  // Whether the user has already seen the first-run help overlay.
-  helpSeen: (): Promise<boolean> => native.helpSeen(),
-  // Remember that the user has seen the help overlay.
-  markHelpSeen: (): Promise<void> => native.markHelpSeen(),
+  // Whether the user has already seen the first-run help overlay in this
+  // install. [dir] is the plugin's own install directory (from
+  // PluginManager.getPluginDirPath), so the marker is wiped on reinstall and the
+  // tour returns for each new build; pass null to fall back to private storage.
+  helpSeen: (dir: string | null): Promise<boolean> => native.helpSeen(dir),
+  // Remember that the user has seen the help overlay for this install.
+  markHelpSeen: (dir: string | null): Promise<void> => native.markHelpSeen(dir),
 };

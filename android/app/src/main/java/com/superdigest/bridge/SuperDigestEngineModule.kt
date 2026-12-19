@@ -272,18 +272,39 @@ class SuperDigestEngineModule(
         }
     }
 
-    /** Resolves true once the user has seen the help overlay (so it opens on its own only once). */
+    /**
+     * Resolves true once the user has seen the help overlay in this install. The
+     * marker lives in the plugin's own install directory [dir], which the plugin
+     * host replaces on every (re)install, so a new build shows the tour again
+     * (the same approach as sn-canvas). It falls back to private storage when the
+     * directory is unknown.
+     */
     @ReactMethod
-    fun helpSeen(promise: Promise) {
-        promise.resolve(File(reactApplicationContext.filesDir, HELP_FILE).exists())
+    fun helpSeen(
+        dir: String?,
+        promise: Promise,
+    ) {
+        promise.resolve(helpMarker(dir).exists())
     }
 
-    /** Records that the user has seen the help overlay, so it does not open on its own again. */
+    /** Records that the user has seen the help overlay for this install. */
     @ReactMethod
-    fun markHelpSeen(promise: Promise) {
-        File(reactApplicationContext.filesDir, HELP_FILE).writeText("seen")
+    fun markHelpSeen(
+        dir: String?,
+        promise: Promise,
+    ) {
+        val marker = helpMarker(dir)
+        marker.parentFile?.mkdirs()
+        marker.writeText("seen")
         promise.resolve(null)
     }
+
+    private fun helpMarker(dir: String?): File =
+        if (dir.isNullOrBlank()) {
+            File(reactApplicationContext.filesDir, HELP_FILE)
+        } else {
+            File(dir, HELP_FILE)
+        }
 
     companion object {
         const val NAME = "SuperDigestEngine"

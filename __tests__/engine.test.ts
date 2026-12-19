@@ -32,8 +32,8 @@ jest.mock('react-native', () => ({
       unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
       export: (asMarkdown: boolean) => mockExport(asMarkdown),
       exportResearch: () => mockExportResearch(),
-      helpSeen: () => mockHelpSeen(),
-      markHelpSeen: () => mockMarkHelpSeen(),
+      helpSeen: (dir: string | null) => mockHelpSeen(dir),
+      markHelpSeen: (dir: string | null) => mockMarkHelpSeen(dir),
     },
   },
 }));
@@ -230,10 +230,11 @@ test('exportResearch returns the research document path', async () => {
   expect(mockExportResearch).toHaveBeenCalled();
 });
 
-test('helpSeen and markHelpSeen forward to the native module', async () => {
+test('helpSeen and markHelpSeen forward the plugin dir to the native module', async () => {
   mockHelpSeen.mockResolvedValue(false);
-  await expect(engine.helpSeen()).resolves.toBe(false);
+  await expect(engine.helpSeen('/plugin/dir')).resolves.toBe(false);
+  expect(mockHelpSeen).toHaveBeenCalledWith('/plugin/dir');
   mockMarkHelpSeen.mockResolvedValue(undefined);
-  await engine.markHelpSeen();
-  expect(mockMarkHelpSeen).toHaveBeenCalled();
+  await engine.markHelpSeen('/plugin/dir');
+  expect(mockMarkHelpSeen).toHaveBeenCalledWith('/plugin/dir');
 });

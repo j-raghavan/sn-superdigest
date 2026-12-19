@@ -65,6 +65,9 @@ export default function HomeScreen(): React.JSX.Element {
   const [rediscover, setRediscover] = useState<Digest[] | null>(null);
   const [cards, setCards] = useState<Flashcard[] | null>(null);
   const [help, setHelp] = useState(false);
+  // The plugin's own install directory, where the "help seen" marker lives so it
+  // resets on reinstall (see engine.helpSeen). Resolved once on mount.
+  const pluginDir = useRef<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -90,12 +93,18 @@ export default function HomeScreen(): React.JSX.Element {
     refresh();
   }, [refresh]);
 
-  // Open the tour on its own the first time SuperDigest is used.
+  // Open the tour on its own the first time SuperDigest is used after an install.
+  // The marker is kept in the plugin's own directory, so a reinstall shows it
+  // again (the directory is replaced on install); private storage is the
+  // fallback when the host cannot say where the plugin lives.
   useEffect(() => {
-    engine.helpSeen().then(seen => {
-      if (!seen) {
-        setHelp(true);
-      }
+    PluginManager.getPluginDirPath().then(dir => {
+      pluginDir.current = dir ?? null;
+      engine.helpSeen(pluginDir.current).then(seen => {
+        if (!seen) {
+          setHelp(true);
+        }
+      });
     });
   }, []);
 
@@ -106,7 +115,7 @@ export default function HomeScreen(): React.JSX.Element {
 
   const closeHelp = useCallback(() => {
     setHelp(false);
-    engine.markHelpSeen();
+    engine.markHelpSeen(pluginDir.current);
   }, []);
 
   const onImport = useCallback(async () => {
