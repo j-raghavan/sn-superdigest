@@ -47,12 +47,17 @@ test('shows a title, the excerpt, annotations and source', async () => {
     documentName: 'Book',
     page: '17',
   });
-  const content = textOf((await render({digest})).toJSON());
+  const renderer = await render({digest});
+  const content = textOf(renderer.toJSON());
   expect(content).toContain('deep work is valuable');
   expect(content).toContain('my note');
   expect(content).toContain('Book · p.17');
   expect(content).toContain('Open source');
   expect(content).toContain('Explore connections');
+  // The binder ring spine stays present, so the reading view keeps the binder.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-rings'}),
+  ).not.toHaveLength(0);
 });
 
 test('shows a placeholder when there are no annotations', async () => {

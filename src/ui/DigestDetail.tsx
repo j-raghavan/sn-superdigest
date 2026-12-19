@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Digest, Neighbour, engine} from '../native/engine';
 import {leadLine, relationReasons, sourceLabel} from '../domain/relations';
+import BinderRings from './BinderRings';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 const TOP_RELATED = 3;
@@ -48,7 +49,9 @@ export default function DigestDetail({
           {sourceLabel(digest)}
         </Text>
       </View>
-      <ScrollView style={styles.body} contentContainerStyle={styles.bodyInner}>
+      <View style={styles.binder}>
+        <BinderRings />
+        <ScrollView style={styles.body} contentContainerStyle={styles.bodyInner}>
         <Text style={styles.title}>{leadLine(digest.text, 72)}</Text>
         <Text style={styles.excerpt}>{digest.text}</Text>
 
@@ -96,7 +99,8 @@ export default function DigestDetail({
             </Text>
           </Pressable>
         </View>
-      </ScrollView>
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -115,7 +119,8 @@ const styles = StyleSheet.create({
   },
   action: {fontSize: 17, color: COLORS.ink, fontWeight: '600'},
   source: {flex: 1, marginLeft: SPACE.lg, fontSize: 15, color: COLORS.muted, textAlign: 'right'},
-  body: {flex: 1},
+  binder: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
+  body: {flex: 1, backgroundColor: COLORS.paper},
   bodyInner: {paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: SPACE.xl},
   title: {fontSize: 26, fontWeight: '700', color: COLORS.ink, lineHeight: 34},
   excerpt: {

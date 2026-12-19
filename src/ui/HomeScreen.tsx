@@ -15,6 +15,7 @@ import {queryTerms} from '../domain/highlight';
 import {openSource, pickBackup} from '../native/host';
 import TabStrip, {Tab} from './TabStrip';
 import DigestCard from './DigestCard';
+import BinderRings from './BinderRings';
 import RelatedPanel from './RelatedPanel';
 import KnowledgeTree from './KnowledgeTree';
 import KnowledgeGraph from './KnowledgeGraph';
@@ -636,16 +637,6 @@ function Grid({
   );
 }
 
-function BinderRings(): React.JSX.Element {
-  return (
-    <View style={styles.rings} testID="superdigest-rings">
-      {[0, 1, 2, 3, 4, 5].map(index => (
-        <View key={index} style={styles.ring} />
-      ))}
-    </View>
-  );
-}
-
 function Message({text}: {text: string}): React.JSX.Element {
   return (
     <View style={styles.empty}>
@@ -700,15 +691,6 @@ const styles = StyleSheet.create({
   // The binder: tab strip, ring spine, then the page.
   body: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
   tabColumn: {width: 74, flexShrink: 0},
-  rings: {width: 30, flexShrink: 0, alignItems: 'center', justifyContent: 'space-evenly', paddingVertical: SPACE.xl},
-  ring: {
-    width: 26,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: COLORS.paper,
-    borderWidth: 1,
-    borderColor: COLORS.edge,
-  },
   page: {
     flex: 1,
     marginVertical: SPACE.md,
