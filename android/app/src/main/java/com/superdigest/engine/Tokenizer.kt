@@ -13,6 +13,11 @@ object Tokenizer {
     private const val MIN_LENGTH = 2
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
 
+    // OCR and PDF extraction break a word across a line with a hyphen and a space
+    // ("exper- tise"). Rejoin those so the whole word is indexed, while a real
+    // hyphenated compound ("self-supervised", no space) still splits normally.
+    private val HYPHEN_BREAK = Regex("(\\p{L})-\\s+(\\p{L})")
+
     private val STOP_WORDS =
         setOf(
             "a",
@@ -48,6 +53,8 @@ object Tokenizer {
             "down",
             "during",
             "each",
+            "eg",
+            "etc",
             "few",
             "for",
             "from",
@@ -57,6 +64,7 @@ object Tokenizer {
             "have",
             "having",
             "he",
+            "hence",
             "her",
             "here",
             "hers",
@@ -65,6 +73,8 @@ object Tokenizer {
             "himself",
             "his",
             "how",
+            "however",
+            "ie",
             "if",
             "in",
             "into",
@@ -110,11 +120,13 @@ object Tokenizer {
             "themselves",
             "then",
             "there",
+            "therefore",
             "these",
             "they",
             "this",
             "those",
             "through",
+            "thus",
             "to",
             "too",
             "under",
@@ -128,6 +140,7 @@ object Tokenizer {
             "what",
             "when",
             "where",
+            "whether",
             "which",
             "while",
             "who",
@@ -144,7 +157,8 @@ object Tokenizer {
         )
 
     fun tokenize(text: String): List<String> =
-        text
+        HYPHEN_BREAK
+            .replace(text) { "${it.groupValues[1]}${it.groupValues[2]}" }
             .lowercase()
             .split(NON_WORD)
             .filter { it.length >= MIN_LENGTH && it !in STOP_WORDS }

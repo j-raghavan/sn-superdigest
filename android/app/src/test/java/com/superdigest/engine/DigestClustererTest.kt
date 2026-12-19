@@ -95,4 +95,28 @@ class DigestClustererTest {
         assertEquals(1, clusters.size)
         assertEquals(listOf("1"), clusters.first().members.map { it.id })
     }
+
+    @Test
+    fun keepsKnownAcronymsUpperCasedInLabels() {
+        val digests =
+            listOf(
+                digest("1", "ai models foundation reasoning"),
+                digest("2", "ai models foundation planning"),
+            )
+
+        val cluster = clusterer(digests).cluster().first { it.members.size == 2 }
+
+        assertTrue(cluster.keywords.contains("ai"))
+        assertEquals("AI · Foundation", cluster.label)
+    }
+
+    @Test
+    fun namesAThemeWithNoDistinctiveKeywordsUnclassified() {
+        // Only numeric tokens, which are dropped as keywords, so the theme has
+        // no name of its own.
+        val cluster = clusterer(listOf(digest("1", "2025 2026 404"))).cluster().first()
+
+        assertTrue(cluster.keywords.isEmpty())
+        assertEquals("Unclassified", cluster.label)
+    }
 }

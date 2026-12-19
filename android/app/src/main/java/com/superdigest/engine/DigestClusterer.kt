@@ -111,10 +111,15 @@ class DigestClusterer(
                     .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
                     .map { it.key },
             )
+        // Keywords are the theme's name, with known acronyms kept upper-cased
+        // ("AI", not "Ai"). A theme whose members share no distinctive terms has
+        // no keywords; name it "Unclassified" rather than leave it blank, so the
+        // UI never forces a weak label onto digests that do not really cohere.
         val label =
-            keywords.take(LABEL_KEYWORDS).joinToString(" · ") { word ->
-                word.substring(0, 1).uppercase() + word.substring(1)
-            }
+            keywords
+                .take(LABEL_KEYWORDS)
+                .joinToString(" · ") { Acronyms.display(it) }
+                .ifEmpty { UNCLASSIFIED }
         return Cluster(
             label = label,
             keywords = keywords,
@@ -155,6 +160,7 @@ class DigestClusterer(
 
     companion object {
         const val DEFAULT_EDGE_THRESHOLD = 0.0
+        private const val UNCLASSIFIED = "Unclassified"
         private const val NEIGHBOURS = 4
         private const val MAX_ITERATIONS = 10
         private const val MAX_KEYWORDS = 3

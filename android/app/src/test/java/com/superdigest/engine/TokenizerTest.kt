@@ -37,4 +37,22 @@ class TokenizerTest {
     fun returnsEmptyForBlankOrPunctuationOnly() {
         assertEquals(emptyList<String>(), Tokenizer.tokenize("  ,.! "))
     }
+
+    @Test
+    fun rejoinsWordsBrokenByOcrHyphenation() {
+        // "exper- tise" is one word split across a line by OCR; a real compound
+        // like "self-supervised" (no space) still splits on the hyphen.
+        assertEquals(
+            listOf("expertise", "matters", "self", "supervised"),
+            Tokenizer.tokenize("exper- tise matters self-supervised"),
+        )
+    }
+
+    @Test
+    fun dropsAcademicConnectiveStopWords() {
+        assertEquals(
+            listOf("models", "scale"),
+            Tokenizer.tokenize("however models thus scale therefore"),
+        )
+    }
 }
