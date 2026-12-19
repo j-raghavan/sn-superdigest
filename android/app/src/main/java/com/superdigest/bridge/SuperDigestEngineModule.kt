@@ -5,8 +5,10 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.superdigest.engine.BackupFormatException
 import com.superdigest.engine.DigestEngine
+import com.superdigest.engine.ProgressListener
 import java.io.File
 import java.io.IOException
 
@@ -33,6 +35,30 @@ class SuperDigestEngineModule(
     init {
         restore(File(reactApplicationContext.filesDir, LINKS_FILE)) { engine.links.load(it) }
         restore(File(reactApplicationContext.filesDir, THEMES_FILE)) { engine.themeChoices.load(it) }
+        engine.setProgressListener(
+            ProgressListener { progress ->
+                reactApplicationContext
+                    .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                    .emit(PROGRESS_EVENT, EngineMarshal.progress(progress))
+            },
+        )
+    }
+
+    /**
+     * Required by React Native's NativeEventEmitter on the JS side. No bookkeeping
+     * is needed here (the single progress listener is always attached), so these
+     * are no-ops that only keep the emitter from warning about a missing contract.
+     */
+    @ReactMethod
+    @Suppress("UnusedParameter")
+    fun addListener(eventName: String) {
+        // Intentionally empty: the parameter is part of the RN emitter contract.
+    }
+
+    @ReactMethod
+    @Suppress("UnusedParameter")
+    fun removeListeners(count: Double) {
+        // Intentionally empty: the parameter is part of the RN emitter contract.
     }
 
     /**
@@ -322,6 +348,7 @@ class SuperDigestEngineModule(
 
     companion object {
         const val NAME = "SuperDigestEngine"
+        const val PROGRESS_EVENT = "SuperDigestProgress"
         private const val LINKS_FILE = "link-decisions.json"
         private const val THEMES_FILE = "theme-decisions.json"
         private const val HELP_FILE = "help-seen"

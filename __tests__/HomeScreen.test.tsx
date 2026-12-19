@@ -16,6 +16,7 @@ const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
 const mockHelpSeen = jest.fn();
 const mockMarkHelpSeen = jest.fn();
+const mockOnProgress = jest.fn();
 const mockPickBackup = jest.fn();
 const mockOpenSource = jest.fn();
 
@@ -52,6 +53,8 @@ jest.mock('../src/native/engine', () => ({
     exportResearch: () => mockExportResearch(),
     helpSeen: (dir: string | null) => mockHelpSeen(dir),
     markHelpSeen: (dir: string | null) => mockMarkHelpSeen(dir),
+    onProgress: (listener: (progress: unknown) => void) =>
+      mockOnProgress(listener),
   },
 }));
 
@@ -84,6 +87,7 @@ beforeEach(() => {
   // existing tests are unaffected. The first-run test overrides this.
   mockHelpSeen.mockReset().mockResolvedValue(true);
   mockMarkHelpSeen.mockReset().mockResolvedValue(undefined);
+  mockOnProgress.mockReset().mockReturnValue(() => {});
   mockPickBackup.mockReset();
   mockOpenSource.mockReset().mockResolvedValue(true);
 });

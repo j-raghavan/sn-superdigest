@@ -1,4 +1,4 @@
-import {NativeModules} from 'react-native';
+import {NativeEventEmitter, NativeModules} from 'react-native';
 
 // Thin typed handle to the native DigestEngine (Kotlin). The engine does the
 // work; this only shapes the bridge calls. The native module is absent under
@@ -97,6 +97,13 @@ export type ThemeGraph = {themes: ThemeGraphNode[]; links: ThemeGraphLink[]};
 
 export type EngineStatus = {version: number; digestCount: number};
 
+// A stage of a long import the UI can name while the user waits. READING covers
+// parsing and indexing; CLUSTERING and LABELING are the slow passes over a large
+// collection and carry a running count (done of total). A total of 0 means the
+// stage has no meaningful count, so the UI shows the name without a bar.
+export type ProgressPhase = 'READING' | 'CLUSTERING' | 'LABELING';
+export type Progress = {phase: ProgressPhase; done: number; total: number};
+
 export const DEFAULT_SEARCH_LIMIT = 50;
 export const DEFAULT_RELATED_LIMIT = 10;
 export const DEFAULT_REDISCOVER = 5;
@@ -135,6 +142,18 @@ type SuperDigestEngineNative = {
 };
 
 const native = NativeModules.SuperDigestEngine as SuperDigestEngineNative;
+
+// The device event the native engine emits as it works through a load. Built
+// lazily so importing this module never touches NativeEventEmitter (the native
+// module is absent under the test renderer).
+const PROGRESS_EVENT = 'SuperDigestProgress';
+let progressEmitter: NativeEventEmitter | null = null;
+const emitter = (): NativeEventEmitter => {
+  if (progressEmitter === null) {
+    progressEmitter = new NativeEventEmitter(NativeModules.SuperDigestEngine);
+  }
+  return progressEmitter;
+};
 
 export const engine = {
   getStatus: (): Promise<EngineStatus> => native.getStatus(),
@@ -201,4 +220,10 @@ export const engine = {
   helpSeen: (dir: string | null): Promise<boolean> => native.helpSeen(dir),
   // Remember that the user has seen the help overlay for this install.
   markHelpSeen: (dir: string | null): Promise<void> => native.markHelpSeen(dir),
+  // Subscribe to import/clustering progress as the engine works through a load;
+  // returns an unsubscribe function to call when the wait is over.
+  onProgress: (listener: (progress: Progress) => void): (() => void) => {
+    const subscription = emitter().addListener(PROGRESS_EVENT, listener);
+    return () => subscription.remove();
+  },
 };

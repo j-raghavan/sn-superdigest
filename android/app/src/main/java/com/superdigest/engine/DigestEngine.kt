@@ -34,6 +34,11 @@ class DigestEngine {
     // Null until the first load, so the first load always builds, even of nothing.
     private var loadedSignature: Long? = null
 
+    // Optional sink for progress during load and clustering, so the UI can show
+    // the user how far along a large import is. Null by default (and in tests
+    // that do not care), set by the bridge to forward updates to JS.
+    private var progress: ProgressListener? = null
+
     /** The user's confirmed and dismissed links; approve/reject and persist through this. */
     val links = LinkDecisions()
 
@@ -47,6 +52,11 @@ class DigestEngine {
     )
 
     fun status(): Status = Status(version = SCHEMA_VERSION, digestCount = digests.size)
+
+    /** Route progress updates to [listener] (null to stop); set once by the bridge. */
+    fun setProgressListener(listener: ProgressListener?) {
+        progress = listener
+    }
 
     /**
      * Parse a Digest backup (`.snbak` bytes) and make its digests the engine's
@@ -67,6 +77,7 @@ class DigestEngine {
     fun load(digests: List<Digest>) {
         val signature = signatureOf(digests)
         if (signature == loadedSignature) return
+        progress?.onProgress(Progress(ProgressPhase.READING, 0, 0))
         this.digests = digests
         index = DigestIndex(digests)
         similarity = DigestSimilarity(digests)
@@ -137,7 +148,7 @@ class DigestEngine {
      */
     fun clusters(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> {
         if (clusterThreshold != edgeThreshold) {
-            clusterCache = DigestClusterer(digests, similarity, edgeThreshold).cluster()
+            clusterCache = DigestClusterer(digests, similarity, edgeThreshold, progress).cluster()
             clusterThreshold = edgeThreshold
         }
         return clusterCache

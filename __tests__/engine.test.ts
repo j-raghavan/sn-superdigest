@@ -1,3 +1,5 @@
+const mockAddListener = jest.fn();
+const mockRemove = jest.fn();
 const mockGetStatus = jest.fn();
 const mockRefresh = jest.fn();
 const mockImportBackup = jest.fn();
@@ -34,7 +36,14 @@ jest.mock('react-native', () => ({
       exportResearch: () => mockExportResearch(),
       helpSeen: (dir: string | null) => mockHelpSeen(dir),
       markHelpSeen: (dir: string | null) => mockMarkHelpSeen(dir),
+      addListener: () => {},
+      removeListeners: () => {},
     },
+  },
+  NativeEventEmitter: class {
+    addListener(event: string, cb: (value: unknown) => void) {
+      return mockAddListener(event, cb);
+    }
   },
 }));
 
@@ -96,6 +105,8 @@ beforeEach(() => {
     mockExportResearch,
     mockHelpSeen,
     mockMarkHelpSeen,
+    mockAddListener,
+    mockRemove,
   ].forEach(m => m.mockReset());
 });
 
@@ -237,4 +248,26 @@ test('helpSeen and markHelpSeen forward the plugin dir to the native module', as
   mockMarkHelpSeen.mockResolvedValue(undefined);
   await engine.markHelpSeen('/plugin/dir');
   expect(mockMarkHelpSeen).toHaveBeenCalledWith('/plugin/dir');
+});
+
+test('onProgress subscribes to the progress event and returns an unsubscribe', () => {
+  mockRemove.mockReturnValue(undefined);
+  mockAddListener.mockReturnValue({remove: mockRemove});
+  const listener = jest.fn();
+
+  const off = engine.onProgress(listener);
+
+  expect(mockAddListener).toHaveBeenCalledWith('SuperDigestProgress', listener);
+  off();
+  expect(mockRemove).toHaveBeenCalled();
+});
+
+test('onProgress reuses a single emitter across subscriptions', () => {
+  mockAddListener.mockReturnValue({remove: mockRemove});
+
+  engine.onProgress(jest.fn());
+  engine.onProgress(jest.fn());
+
+  // Both subscriptions go through the one lazily-built emitter.
+  expect(mockAddListener).toHaveBeenCalledTimes(2);
 });

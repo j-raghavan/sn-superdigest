@@ -9,6 +9,7 @@ import com.superdigest.engine.DigestEngine
 import com.superdigest.engine.Flashcard
 import com.superdigest.engine.MapNode
 import com.superdigest.engine.Neighbour
+import com.superdigest.engine.Progress
 import com.superdigest.engine.Provenance
 import com.superdigest.engine.SearchResult
 import com.superdigest.engine.ThemeGraph
@@ -27,6 +28,13 @@ internal object EngineMarshal {
         Arguments.createMap().apply {
             putInt("version", status.version)
             putInt("digestCount", status.digestCount)
+        }
+
+    fun progress(progress: Progress): WritableMap =
+        Arguments.createMap().apply {
+            putString("phase", progress.phase.name)
+            putInt("done", progress.done)
+            putInt("total", progress.total)
         }
 
     fun digests(items: List<Digest>): WritableArray = Arguments.createArray().apply { items.forEach { pushMap(digest(it)) } }

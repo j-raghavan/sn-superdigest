@@ -12,6 +12,7 @@ import {
   Cluster,
   Digest,
   Flashcard,
+  Progress,
   SearchResult,
   Theme,
   engine,
@@ -53,6 +54,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [selected, setSelected] = useState<string>(ALL);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [detail, setDetail] = useState<Digest | null>(null);
@@ -93,6 +95,19 @@ export default function HomeScreen(): React.JSX.Element {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Follow the engine's progress through a load, so the loading overlay can show
+  // how far a large import has got instead of a still screen. Subscribed for the
+  // life of the screen; each update replaces the last.
+  useEffect(() => engine.onProgress(setProgress), []);
+
+  // Drop the last progress once the work is done and the overlay is gone, so the
+  // next load starts from a clean slate rather than the previous run's final bar.
+  useEffect(() => {
+    if (!busy) {
+      setProgress(null);
+    }
+  }, [busy]);
 
   // Open the tour on its own the first time SuperDigest is used after an install.
   // The marker is kept in the plugin's own directory, so a reinstall shows it
@@ -449,7 +464,7 @@ export default function HomeScreen(): React.JSX.Element {
         </View>
       </View>
       {help ? <HelpOverlay onClose={closeHelp} /> : null}
-      {busy ? <LoadingOverlay /> : null}
+      {busy ? <LoadingOverlay progress={progress ?? undefined} /> : null}
     </View>
   );
 }
