@@ -12,6 +12,7 @@ const mockPinTheme = jest.fn();
 const mockMergeThemes = jest.fn();
 const mockUnmergeTheme = jest.fn();
 const mockExport = jest.fn();
+const mockExportResearch = jest.fn();
 const mockPickBackup = jest.fn();
 const mockOpenSource = jest.fn();
 
@@ -41,6 +42,7 @@ jest.mock('../src/native/engine', () => ({
     mergeThemes: (a: string, b: string) => mockMergeThemes(a, b),
     unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
+    exportResearch: () => mockExportResearch(),
   },
 }));
 
@@ -65,6 +67,9 @@ beforeEach(() => {
   mockMergeThemes.mockReset().mockResolvedValue(undefined);
   mockUnmergeTheme.mockReset().mockResolvedValue(undefined);
   mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
+  mockExportResearch
+    .mockReset()
+    .mockResolvedValue('/sdcard/export/superdigest-research.md');
   mockPickBackup.mockReset();
   mockOpenSource.mockReset().mockResolvedValue(true);
 });
@@ -451,6 +456,67 @@ test('the map switches to the graph, and a graph theme opens that theme', async 
     renderer.root.findByProps({testID: 'superdigest-graph-theme-0'}).props.onPress();
   });
   expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
+});
+
+test('the map charts a theme timeline, and a bar opens that theme', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work'})]);
+  mockThemes.mockResolvedValue([
+    {
+      label: 'Focus',
+      keywords: ['focus'],
+      summary: 'deep work',
+      members: [
+        makeDigest({
+          id: '1',
+          text: 'deep work',
+          createdAt: new Date(2024, 0, 1).getTime(),
+        }),
+      ],
+      signature: 'focus',
+      pinned: false,
+      merged: false,
+    },
+    {
+      label: 'Health',
+      keywords: ['health'],
+      summary: 'sleep well',
+      members: [
+        makeDigest({
+          id: '2',
+          text: 'sleep well',
+          createdAt: new Date(2025, 0, 1).getTime(),
+        }),
+      ],
+      signature: 'health',
+      pinned: false,
+      merged: false,
+    },
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-map');
+  await tap(renderer, 'superdigest-map-timeline');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-timeline'}),
+  ).not.toHaveLength(0);
+
+  // Tapping the first theme's bar opens its tab.
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-timeline-0'})
+      .props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('deep work');
+});
+
+test('exports a research document from the menu', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-export-research');
+  expect(mockExportResearch).toHaveBeenCalled();
+  expect(textOf(renderer.toJSON())).toContain('superdigest-research.md');
 });
 
 test('selecting the All tab returns to the grouped browse list', async () => {

@@ -192,6 +192,30 @@ class DigestEngine {
      */
     fun export(asMarkdown: Boolean): String = if (asMarkdown) DigestExporter.toMarkdown(digests) else DigestExporter.toJson(digests)
 
+    /**
+     * A research document: the discovered themes with their passages, followed by
+     * the confirmed connections between passages and how the user typed them. The
+     * knowledge structure to carry into a mind map or paper.
+     */
+    fun exportResearch(): String = DigestExporter.toResearch(themeViews(), researchConnections())
+
+    private fun researchConnections(): List<ResearchConnection> {
+        val byId = digests.associateBy { it.id }
+        val seen = HashSet<String>()
+        val out = mutableListOf<ResearchConnection>()
+        digests.forEach { from ->
+            links.approvedPartnersOf(from.id).forEach { partnerId ->
+                val key = if (from.id <= partnerId) "${from.id}\u0000$partnerId" else "$partnerId\u0000${from.id}"
+                val other = byId[partnerId]
+                if (other != null && seen.add(key)) {
+                    val relation = links.typeOf(from.id, partnerId) ?: "Related to"
+                    out.add(ResearchConnection(from.text, relation, other.text))
+                }
+            }
+        }
+        return out
+    }
+
     companion object {
         /** Bumped when the on-device index layout changes. */
         const val SCHEMA_VERSION = 1

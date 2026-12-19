@@ -29,6 +29,7 @@ jest.mock('react-native', () => ({
       mergeThemes: (a: string, b: string) => mockMergeThemes(a, b),
       unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
       export: (asMarkdown: boolean) => mockExport(asMarkdown),
+      exportResearch: () => mockExportResearch(),
     },
   },
 }));
@@ -43,6 +44,7 @@ const mockPinTheme = jest.fn();
 const mockMergeThemes = jest.fn();
 const mockUnmergeTheme = jest.fn();
 const mockExport = jest.fn();
+const mockExportResearch = jest.fn();
 
 import {
   DEFAULT_RELATED_LIMIT,
@@ -83,6 +85,7 @@ beforeEach(() => {
     mockMergeThemes,
     mockUnmergeTheme,
     mockExport,
+    mockExportResearch,
   ].forEach(m => m.mockReset());
 });
 
@@ -201,4 +204,12 @@ test('exportDigests forwards the format and returns the file path', async () => 
     '/sdcard/export/superdigest-export.md',
   );
   expect(mockExport).toHaveBeenCalledWith(true);
+});
+
+test('exportResearch returns the research document path', async () => {
+  mockExportResearch.mockResolvedValue('/sdcard/export/superdigest-research.md');
+  await expect(engine.exportResearch()).resolves.toBe(
+    '/sdcard/export/superdigest-research.md',
+  );
+  expect(mockExportResearch).toHaveBeenCalled();
 });

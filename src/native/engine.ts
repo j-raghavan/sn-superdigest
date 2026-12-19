@@ -114,6 +114,7 @@ type SuperDigestEngineNative = {
   themeGraph(): Promise<ThemeGraph>;
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
   setLinkType(a: string, b: string, type: string): Promise<void>;
+  exportResearch(): Promise<string>;
   renameTheme(signature: string, name: string): Promise<void>;
   pinTheme(signature: string, pin: boolean): Promise<void>;
   mergeThemes(a: string, b: string): Promise<void>;
@@ -175,4 +176,7 @@ export const engine = {
   // resolves the file's path on the device.
   exportDigests: (asMarkdown: boolean): Promise<string> =>
     native.export(asMarkdown),
+  // Write a research document (themes with their passages and the confirmed
+  // connections between them); resolves the file's path on the device.
+  exportResearch: (): Promise<string> => native.exportResearch(),
 };

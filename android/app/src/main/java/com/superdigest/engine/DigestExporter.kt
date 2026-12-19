@@ -6,12 +6,20 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** One confirmed connection for the research export: two passages and how they relate. */
+data class ResearchConnection(
+    val from: String,
+    val relation: String,
+    val to: String,
+)
+
 /**
- * Renders the imported digests to the two export formats the product promises,
- * so they stay the user's: JSON (the normalized model, for tools) and Markdown
- * (readable, grouped by source document). Pure string building over the engine
- * model, so it is unit-tested on the JVM; the device bridge writes the result
- * to a file the user chooses.
+ * Renders the imported digests to the export formats the product promises, so
+ * they stay the user's: JSON (the normalized model, for tools), Markdown
+ * (readable, grouped by source document), and a research document (grouped by
+ * discovered theme, with the confirmed connections between passages) for
+ * synthesis in a mind map or paper. Pure string building over the engine model,
+ * so it is unit-tested on the JVM; the device bridge writes the result to a file.
  */
 object DigestExporter {
     private val json = Json { prettyPrint = true }
@@ -51,6 +59,34 @@ object DigestExporter {
             for (digest in entries) {
                 appendEntry(out, digest)
             }
+        }
+        return out.toString().trimEnd('\n') + "\n"
+    }
+
+    fun toResearch(
+        themes: List<ThemeView>,
+        connections: List<ResearchConnection>,
+    ): String {
+        val out = StringBuilder("# SuperDigest research export\n\n## Themes\n\n")
+        for (theme in themes) {
+            out.append("### ").append(theme.cluster.label).append("\n\n")
+            for (digest in theme.cluster.members) {
+                appendEntry(out, digest)
+            }
+        }
+        if (connections.isNotEmpty()) {
+            out.append("## Connections\n\n")
+            for (c in connections) {
+                out
+                    .append("- ")
+                    .append(c.from)
+                    .append(" -> ")
+                    .append(c.to)
+                    .append(" _(")
+                    .append(c.relation)
+                    .append(")_\n")
+            }
+            out.append("\n")
         }
         return out.toString().trimEnd('\n') + "\n"
     }

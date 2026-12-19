@@ -96,4 +96,42 @@ class DigestExporterTest {
     fun markdownForNoDigestsIsJustTheHeader() {
         assertEquals("# SuperDigest export\n", DigestExporter.toMarkdown(emptyList()))
     }
+
+    @Test
+    fun researchGroupsByThemeAndListsConnections() {
+        val focus =
+            Cluster(
+                label = "Deep Work",
+                keywords = listOf("deep", "work"),
+                summary = "focus",
+                members = listOf(digest("1", "deep work is valuable", comment = "my note")),
+            )
+        val themes = listOf(ThemeView(focus, "deep\u0000work", pinned = false, merged = false))
+        val connections =
+            listOf(ResearchConnection("deep work is valuable", "Supports", "rest matters too"))
+
+        val md = DigestExporter.toResearch(themes, connections)
+
+        assertTrue(md.startsWith("# SuperDigest research export"))
+        assertTrue(md.contains("## Themes"))
+        assertTrue(md.contains("### Deep Work"))
+        assertTrue(md.contains("> deep work is valuable"))
+        assertTrue(md.contains("my note"))
+        assertTrue(md.contains("## Connections"))
+        assertTrue(md.contains("- deep work is valuable -> rest matters too _(Supports)_"))
+    }
+
+    @Test
+    fun researchWithoutConnectionsOmitsTheConnectionsSection() {
+        val theme =
+            ThemeView(
+                Cluster("A", listOf("a"), "a", listOf(digest("1", "an idea"))),
+                "a",
+                pinned = false,
+                merged = false,
+            )
+        val md = DigestExporter.toResearch(listOf(theme), emptyList())
+        assertTrue(md.contains("### A"))
+        assertTrue(!md.contains("## Connections"))
+    }
 }

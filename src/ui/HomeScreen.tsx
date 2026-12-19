@@ -19,6 +19,7 @@ import BinderRings from './BinderRings';
 import RelatedPanel from './RelatedPanel';
 import KnowledgeTree from './KnowledgeTree';
 import KnowledgeGraph from './KnowledgeGraph';
+import KnowledgeTimeline from './KnowledgeTimeline';
 import DigestDetail from './DigestDetail';
 import {COLORS, RADIUS, SPACE} from './theme';
 
@@ -50,7 +51,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [columns, setColumns] = useState<1 | 2>(2);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [mapMode, setMapMode] = useState<'tree' | 'graph'>('tree');
+  const [mapMode, setMapMode] = useState<'tree' | 'graph' | 'timeline'>('tree');
   const [recent, setRecent] = useState<string[]>([]);
   const [scope, setScope] = useState<'theme' | 'all'>('all');
   const [rediscover, setRediscover] = useState<Digest[] | null>(null);
@@ -109,6 +110,17 @@ export default function HomeScreen(): React.JSX.Element {
   const onRediscover = useCallback(async () => {
     setMenuOpen(false);
     setRediscover(await engine.rediscover());
+  }, []);
+
+  const onExportResearch = useCallback(async () => {
+    setMenuOpen(false);
+    setBusy(true);
+    try {
+      const path = await engine.exportResearch();
+      setNotice(`Exported to ${path}`);
+    } finally {
+      setBusy(false);
+    }
   }, []);
 
   // Rename keeps the theme where it is, so only the themes list refreshes. Pin
@@ -288,6 +300,12 @@ export default function HomeScreen(): React.JSX.Element {
             disabled={busy}>
             <Text style={styles.menuItem}>Export JSON</Text>
           </Pressable>
+          <Pressable
+            testID="superdigest-export-research"
+            onPress={onExportResearch}
+            disabled={busy}>
+            <Text style={styles.menuItem}>Export research doc</Text>
+          </Pressable>
         </View>
       ) : null}
       {notice !== null ? (
@@ -321,11 +339,23 @@ export default function HomeScreen(): React.JSX.Element {
                     Graph
                   </Text>
                 </Pressable>
+                <Pressable
+                  testID="superdigest-map-timeline"
+                  onPress={() => setMapMode('timeline')}>
+                  <Text style={mapMode === 'timeline' ? styles.mapModeOn : styles.mapModeOff}>
+                    Timeline
+                  </Text>
+                </Pressable>
               </View>
               {mapMode === 'tree' ? (
                 <KnowledgeTree themes={themes.slice(0, MAP_CAP)} onOpen={setDetail} />
-              ) : (
+              ) : mapMode === 'graph' ? (
                 <KnowledgeGraph onOpenTheme={index => onSelectTab(`theme-${index}`)} />
+              ) : (
+                <KnowledgeTimeline
+                  themes={themes}
+                  onOpenTheme={index => onSelectTab(`theme-${index}`)}
+                />
               )}
             </View>
           ) : (

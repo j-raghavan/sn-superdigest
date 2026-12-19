@@ -26,6 +26,7 @@ export function makeDigest(fields: {
   documentName?: string;
   page?: string | null;
   hasHandwriting?: boolean;
+  createdAt?: number;
 }): Digest {
   const documentName = fields.documentName ?? 'a';
   return {
@@ -38,7 +39,7 @@ export function makeDigest(fields: {
       page: fields.page ?? null,
       documentName,
     },
-    createdAt: 0,
+    createdAt: fields.createdAt ?? 0,
     modifiedAt: 0,
     hasHandwriting: fields.hasHandwriting ?? false,
   };

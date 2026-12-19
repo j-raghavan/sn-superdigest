@@ -188,6 +188,27 @@ class DigestEngineTest {
     }
 
     @Test
+    fun exportResearchGroupsThemesAndTheConfirmedConnections() {
+        val engine = DigestEngine()
+        engine.load(
+            listOf(
+                digest("1", "deep work focus concentration"),
+                digest("2", "deep work focus attention"),
+                digest("3", "an unrelated gardening note"),
+            ),
+        )
+        engine.links.setType("1", "2", "Supports")
+
+        val md = engine.exportResearch()
+
+        assertTrue(md.startsWith("# SuperDigest research export"))
+        assertTrue(md.contains("## Themes"))
+        assertTrue(md.contains("## Connections"))
+        // The confirmed pair appears once, typed, not duplicated in both directions.
+        assertEquals(1, Regex("_\\(Supports\\)_").findAll(md).count())
+    }
+
+    @Test
     fun rediscoverResurfacesASpreadOfOlderDigests() {
         val engine = DigestEngine()
         assertEquals(emptyList<Digest>(), engine.rediscover())
