@@ -34,6 +34,12 @@ class DigestEngine {
     // Null until the first load, so the first load always builds, even of nothing.
     private var loadedSignature: Long? = null
 
+    // False once the current clusters are known to be saved to a snapshot (just
+    // restored from one, or just written to one), true after a fresh clustering
+    // that has not been persisted yet, so the bridge knows when a save is worth
+    // doing and does not rewrite an unchanged cache on every themes() call.
+    private var clustersPersisted = true
+
     // Optional sink for progress during load and clustering, so the UI can show
     // the user how far along a large import is. Null by default (and in tests
     // that do not care), set by the bridge to forward updates to JS.
@@ -150,9 +156,65 @@ class DigestEngine {
         if (clusterThreshold != edgeThreshold) {
             clusterCache = DigestClusterer(digests, similarity, edgeThreshold, progress).cluster()
             clusterThreshold = edgeThreshold
+            clustersPersisted = false
         }
         return clusterCache
     }
+
+    /**
+     * A key identifying the themes a given corpus produces: the schema and
+     * algorithm versions, the clustering threshold, and a content fingerprint of
+     * the loaded digests. A persisted snapshot is reused only when this key
+     * matches, so edited content, a tuned algorithm or a different threshold all
+     * force a rebuild rather than serving stale themes (see [ClusterSnapshot]).
+     */
+    fun clusterKey(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): String =
+        "$SCHEMA_VERSION:$ALGORITHM_VERSION:$edgeThreshold:${contentFingerprint()}"
+
+    // An order-independent fingerprint over each digest's id and discovery
+    // content, so the snapshot is rebuilt when the words that drive clustering
+    // change, and only then (not on a mere timestamp bump). Cheap: one pass, no
+    // tokenizing. Risk is only in the safe direction, a needless rebuild.
+    private fun contentFingerprint(): Long {
+        var acc = SIGNATURE_SEED + digests.size
+        for (digest in digests) {
+            acc += digest.id.hashCode().toLong() * SIGNATURE_MIX + digest.discoveryText().hashCode().toLong()
+        }
+        return acc
+    }
+
+    /**
+     * A serialized snapshot of the current themes for [edgeThreshold], computing
+     * them first if they are not cached. Producing it marks the clusters as
+     * persisted, so [clustersNeedPersist] reports no further save is due.
+     */
+    fun clusterSnapshot(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): String {
+        val snapshot = ClusterSnapshot.encode(clusterKey(edgeThreshold), clusters(edgeThreshold))
+        clustersPersisted = true
+        return snapshot
+    }
+
+    /**
+     * Reinstall the themes from [serialized] when its key matches the current
+     * corpus and [edgeThreshold], so a relaunch skips the clustering rebuild;
+     * returns whether it did. A snapshot from a changed corpus, a tuned algorithm
+     * or a different threshold is rejected, and a corrupt one degrades to a
+     * rebuild, so a stale or damaged snapshot never yields wrong themes.
+     */
+    fun restoreClusters(
+        serialized: String,
+        edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD,
+    ): Boolean {
+        val restored = ClusterSnapshot.decode(serialized, clusterKey(edgeThreshold), digests.associateBy { it.id })
+        if (restored == null) return false
+        clusterCache = restored
+        clusterThreshold = edgeThreshold
+        clustersPersisted = true
+        return true
+    }
+
+    /** Whether a fresh clustering has been computed that is not yet saved to a snapshot. */
+    fun clustersNeedPersist(): Boolean = !clustersPersisted && clusterCache.isNotEmpty()
 
     /** The theme clusters placed on the knowledge map as a static layout (biggest themes centred). */
     fun map(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<MapNode> = MapLayout.layout(clusters(edgeThreshold))
@@ -256,6 +318,11 @@ class DigestEngine {
     companion object {
         /** Bumped when the on-device index layout changes. */
         const val SCHEMA_VERSION = 1
+
+        // Bumped when a change to tokenizing, weighting or clustering alters the
+        // themes a given corpus produces, so a snapshot from an older build is
+        // rejected and the themes are rebuilt rather than shown stale.
+        const val ALGORITHM_VERSION = 1
 
         /** How many digests to resurface for rediscovery by default. */
         const val DEFAULT_REDISCOVER = 5

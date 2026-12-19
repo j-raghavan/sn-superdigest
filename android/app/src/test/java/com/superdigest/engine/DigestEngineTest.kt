@@ -1,6 +1,7 @@
 package com.superdigest.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -112,6 +113,52 @@ class DigestEngineTest {
             modifiedAt = id.toLong(),
             hasHandwriting = false,
         )
+
+    @Test
+    fun aClusterSnapshotRestoresTheThemesSoARelaunchSkipsClustering() {
+        val digests =
+            listOf(
+                digest("1", "deep work focus"),
+                digest("2", "deep work attention"),
+                digest("3", "gardening tomatoes soil"),
+            )
+        val source = DigestEngine().apply { load(digests) }
+        val snapshot = source.clusterSnapshot()
+
+        // A new engine (as after the host relaunches the plugin) loads the same
+        // digests and reinstalls the themes from the snapshot instead of rebuilding.
+        val target = DigestEngine().apply { load(digests) }
+        val restored = target.restoreClusters(snapshot)
+
+        assertTrue(restored)
+        assertFalse(target.clustersNeedPersist())
+        assertEquals(
+            source.themesBySize().map { theme -> theme.members.map { it.id } },
+            target.themesBySize().map { theme -> theme.members.map { it.id } },
+        )
+    }
+
+    @Test
+    fun aSnapshotFromChangedContentIsRejectedSoThemesAreNeverStale() {
+        val snapshot = DigestEngine().apply { load(listOf(digest("1", "deep work focus"))) }.clusterSnapshot()
+
+        val other = DigestEngine().apply { load(listOf(digest("1", "gardening tomatoes soil"))) }
+
+        assertFalse(other.restoreClusters(snapshot))
+    }
+
+    @Test
+    fun freshClustersNeedPersistingUntilSnapshotted() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "deep work focus"), digest("2", "deep work attention")))
+
+        // Nothing has been clustered yet, so there is nothing to save.
+        assertFalse(engine.clustersNeedPersist())
+        engine.clusters()
+        assertTrue(engine.clustersNeedPersist())
+        engine.clusterSnapshot()
+        assertFalse(engine.clustersNeedPersist())
+    }
 
     @Test
     fun searchesTheDigestsItImported() {
