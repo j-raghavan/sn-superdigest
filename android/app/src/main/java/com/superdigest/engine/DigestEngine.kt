@@ -31,6 +31,9 @@ class DigestEngine {
     /** The user's confirmed and dismissed links; approve/reject and persist through this. */
     val links = LinkDecisions()
 
+    /** The user's theme choices (custom names, pins); rename/pin and persist through this. */
+    val themeChoices = ThemeDecisions()
+
     /** A point-in-time summary of what the engine holds, for the UI's status line. */
     data class Status(
         val version: Int,
@@ -119,13 +122,26 @@ class DigestEngine {
     fun map(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<MapNode> = MapLayout.layout(clusters(edgeThreshold))
 
     /**
-     * The themes biggest first: the canonical order the tabs, map and graph all
-     * share, so a theme's position is the same wherever it appears. The tab strip
-     * shows every theme (scrolling as the index for a large collection); the map
-     * and graph cap the visual at [MapLayout.MAX_NODES].
+     * The themes as the UI sees them, in the canonical order the tabs, map and
+     * graph share: the user's pinned themes first, then biggest first. Each view
+     * carries a stable signature (for rename/pin) and the user's custom name when
+     * set. The tab strip shows every theme (scrolling as the index for a large
+     * collection); the map and graph cap the visual at [MapLayout.MAX_NODES].
      */
+    fun themeViews(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<ThemeView> =
+        clusters(edgeThreshold)
+            .map { cluster -> ThemeView(cluster, signatureOf(cluster), themeChoices.isPinned(signatureOf(cluster))) }
+            .sortedWith(compareByDescending<ThemeView> { it.pinned }.thenByDescending { it.cluster.members.size })
+            .map { view ->
+                val name = themeChoices.nameOf(view.signature)
+                if (name != null) view.copy(cluster = view.cluster.copy(label = name)) else view
+            }
+
+    /** The themes' clusters in the canonical order, labels already the user's custom names. */
     fun themesBySize(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> =
-        clusters(edgeThreshold).sortedByDescending { it.members.size }
+        themeViews(edgeThreshold).map { it.cluster }
+
+    private fun signatureOf(cluster: Cluster): String = cluster.keywords.joinToString("\u0000")
 
     /**
      * The knowledge graph: the themes (biggest first, capped at the map's node

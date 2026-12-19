@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import {PluginManager} from 'sn-plugin-lib';
-import {Cluster, Digest, SearchResult, engine} from '../native/engine';
+import {Cluster, Digest, SearchResult, Theme, engine} from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
 import {countLabel} from '../domain/relations';
 import {openSource, pickBackup} from '../native/host';
@@ -33,7 +33,7 @@ const MAP_CAP = 15;
 // automatically; Import is the fallback when the live provider is unavailable.
 export default function HomeScreen(): React.JSX.Element {
   const [digests, setDigests] = useState<Digest[]>([]);
-  const [themes, setThemes] = useState<Cluster[]>([]);
+  const [themes, setThemes] = useState<Theme[]>([]);
   const [selected, setSelected] = useState<string>(ALL);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
@@ -94,6 +94,22 @@ export default function HomeScreen(): React.JSX.Element {
     }
   }, []);
 
+  // Rename keeps the theme where it is, so only the themes list refreshes. Pin
+  // reorders the themes (pinned float to the front), so after it we reselect the
+  // same theme by its signature to keep the user on it.
+  const onRenameTheme = useCallback(async (signature: string, name: string) => {
+    await engine.renameTheme(signature, name);
+    setThemes(await engine.themes());
+  }, []);
+
+  const onPinTheme = useCallback(async (signature: string, pin: boolean) => {
+    await engine.pinTheme(signature, pin);
+    const next = await engine.themes();
+    setThemes(next);
+    const index = next.findIndex(theme => theme.signature === signature);
+    setSelected(index >= 0 ? `theme-${index}` : ALL);
+  }, []);
+
   const onSearch = useCallback(async (text: string) => {
     setQuery(text);
     if (text.trim() === '') {
@@ -125,7 +141,7 @@ export default function HomeScreen(): React.JSX.Element {
     ],
     [digests.length, themes],
   );
-  const activeTheme = useMemo<Cluster | undefined>(() => {
+  const activeTheme = useMemo<Theme | undefined>(() => {
     const match = /^theme-(\d+)$/.exec(selected);
     return match ? themes[Number(match[1])] : undefined;
   }, [selected, themes]);
@@ -236,6 +252,8 @@ export default function HomeScreen(): React.JSX.Element {
               onToggleColumns={() => setColumns(c => (c === 2 ? 1 : 2))}
               onSearch={onSearch}
               onOpen={setDetail}
+              onRenameTheme={onRenameTheme}
+              onPinTheme={onPinTheme}
             />
           )}
         </View>
@@ -253,20 +271,30 @@ function Page({
   onToggleColumns,
   onSearch,
   onOpen,
+  onRenameTheme,
+  onPinTheme,
 }: {
   digests: Digest[];
-  theme: Cluster | undefined;
+  theme: Theme | undefined;
   query: string;
   results: SearchResult[];
   columns: 1 | 2;
   onToggleColumns: () => void;
   onSearch: (text: string) => void;
   onOpen: (digest: Digest) => void;
+  onRenameTheme: (signature: string, name: string) => void;
+  onPinTheme: (signature: string, pin: boolean) => void;
 }): React.JSX.Element {
   const searching = query.trim() !== '';
   const title = searching ? 'Search' : theme ? theme.label || 'Theme' : 'All digests';
   const total = searching ? results.length : theme ? theme.members.length : digests.length;
   const summary = !searching && theme ? theme.summary : '';
+
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  // Leave rename mode whenever the shown theme changes (switching tabs).
+  const signature = theme?.signature;
+  useEffect(() => setEditing(false), [signature]);
 
   return (
     <ScrollView testID="superdigest-list" style={styles.list}>
@@ -299,6 +327,54 @@ function Page({
         </Pressable>
         <Text style={styles.pageCount}>{countLabel(total, 'digest')}</Text>
       </View>
+      {theme && !searching ? (
+        <View style={styles.themeControls} testID="superdigest-theme-controls">
+          {editing ? (
+            <>
+              <TextInput
+                testID="superdigest-theme-name"
+                style={styles.themeNameInput}
+                value={draft}
+                onChangeText={setDraft}
+                placeholder="Theme name"
+                placeholderTextColor={COLORS.muted}
+                autoFocus
+              />
+              <Pressable
+                testID="superdigest-theme-save"
+                onPress={() => {
+                  onRenameTheme(theme.signature, draft);
+                  setEditing(false);
+                }}>
+                <Text style={styles.themeAction}>Save</Text>
+              </Pressable>
+              <Pressable
+                testID="superdigest-theme-cancel"
+                onPress={() => setEditing(false)}>
+                <Text style={styles.themeAction}>Cancel</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Pressable
+                testID="superdigest-theme-rename"
+                onPress={() => {
+                  setDraft(theme.label);
+                  setEditing(true);
+                }}>
+                <Text style={styles.themeAction}>Rename</Text>
+              </Pressable>
+              <Pressable
+                testID="superdigest-theme-pin"
+                onPress={() => onPinTheme(theme.signature, !theme.pinned)}>
+                <Text style={theme.pinned ? styles.themePinned : styles.themeAction}>
+                  {theme.pinned ? 'Pinned' : 'Pin'}
+                </Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      ) : null}
       {summary !== '' ? (
         <View style={styles.summaryBlock}>
           <Text style={styles.summaryCaption}>Representative excerpt</Text>
@@ -510,6 +586,35 @@ const styles = StyleSheet.create({
   pageTitle: {flex: 1, fontSize: 30, fontWeight: '600', color: COLORS.ink},
   pageToggle: {marginLeft: SPACE.md, fontSize: 14, color: COLORS.ink, fontWeight: '600'},
   pageCount: {marginLeft: SPACE.md, fontSize: 15, color: COLORS.muted},
+  themeControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACE.lg,
+    paddingTop: SPACE.sm,
+  },
+  themeAction: {
+    marginRight: SPACE.lg,
+    fontSize: 15,
+    color: COLORS.ink,
+    fontWeight: '600',
+  },
+  themePinned: {
+    marginRight: SPACE.lg,
+    fontSize: 15,
+    color: COLORS.muted,
+    fontWeight: '600',
+  },
+  themeNameInput: {
+    flex: 1,
+    marginRight: SPACE.md,
+    paddingVertical: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    fontSize: 16,
+    color: COLORS.ink,
+    borderWidth: 1,
+    borderColor: COLORS.hair,
+    borderRadius: RADIUS,
+  },
   summaryBlock: {paddingHorizontal: SPACE.lg, marginTop: SPACE.sm},
   summaryCaption: {
     fontSize: 12,

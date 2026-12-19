@@ -6,6 +6,8 @@ const mockRelated = jest.fn();
 const mockMap = jest.fn();
 const mockThemes = jest.fn();
 const mockThemeGraph = jest.fn();
+const mockRenameTheme = jest.fn();
+const mockPinTheme = jest.fn();
 const mockExport = jest.fn();
 const mockPickBackup = jest.fn();
 const mockOpenSource = jest.fn();
@@ -29,6 +31,9 @@ jest.mock('../src/native/engine', () => ({
     map: () => mockMap(),
     themes: () => mockThemes(),
     themeGraph: () => mockThemeGraph(),
+    renameTheme: (signature: string, name: string) =>
+      mockRenameTheme(signature, name),
+    pinTheme: (signature: string, pin: boolean) => mockPinTheme(signature, pin),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
   },
 }));
@@ -47,6 +52,8 @@ beforeEach(() => {
   mockMap.mockReset().mockResolvedValue([]);
   mockThemes.mockReset().mockResolvedValue([]);
   mockThemeGraph.mockReset().mockResolvedValue({themes: [], links: []});
+  mockRenameTheme.mockReset().mockResolvedValue(undefined);
+  mockPinTheme.mockReset().mockResolvedValue(undefined);
   mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
   mockPickBackup.mockReset();
   mockOpenSource.mockReset().mockResolvedValue(true);
@@ -446,4 +453,101 @@ test('clearing the query returns to the browse list', async () => {
 
   await type(renderer, '');
   expect(textOf(renderer.toJSON())).toContain('kept note');
+});
+
+function themeFixture(overrides: Record<string, unknown>) {
+  return {
+    label: 'Focus',
+    signature: 'sig-focus',
+    pinned: false,
+    keywords: ['focus'],
+    summary: 'deep work is valuable',
+    members: [makeDigest({id: '1', text: 'deep work is valuable'})],
+    ...overrides,
+  };
+}
+
+function setText(
+  renderer: ReactTestRenderer.ReactTestRenderer,
+  testID: string,
+  text: string,
+) {
+  return act(async () => {
+    renderer.root.findByProps({testID}).props.onChangeText(text);
+  });
+}
+
+test('renaming a theme saves the custom name, then pinning floats it to the front', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes
+    .mockResolvedValueOnce([themeFixture({})])
+    .mockResolvedValueOnce([themeFixture({label: 'My Focus'})])
+    .mockResolvedValueOnce([themeFixture({label: 'My Focus', pinned: true})]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-theme-0');
+
+  // Open the rename editor, type a new name, and save it.
+  await tap(renderer, 'superdigest-theme-rename');
+  await setText(renderer, 'superdigest-theme-name', 'My Focus');
+  await tap(renderer, 'superdigest-theme-save');
+  expect(mockRenameTheme).toHaveBeenCalledWith('sig-focus', 'My Focus');
+  expect(textOf(renderer.toJSON())).toContain('My Focus');
+
+  // Pin the theme; the control now reads Pinned.
+  await tap(renderer, 'superdigest-theme-pin');
+  expect(mockPinTheme).toHaveBeenCalledWith('sig-focus', true);
+  expect(textOf(renderer.toJSON())).toContain('Pinned');
+});
+
+test('cancelling a rename keeps the old name, and a pinned theme can be unpinned', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes
+    .mockResolvedValueOnce([themeFixture({pinned: true})])
+    .mockResolvedValueOnce([themeFixture({pinned: false})]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-theme-0');
+
+  // Start a rename, type, then cancel: the name is unchanged and never saved.
+  await tap(renderer, 'superdigest-theme-rename');
+  await setText(renderer, 'superdigest-theme-name', 'Discarded');
+  await tap(renderer, 'superdigest-theme-cancel');
+  expect(mockRenameTheme).not.toHaveBeenCalled();
+  expect(textOf(renderer.toJSON())).toContain('Focus');
+
+  // The theme is pinned, so the control unpins it.
+  await tap(renderer, 'superdigest-theme-pin');
+  expect(mockPinTheme).toHaveBeenCalledWith('sig-focus', false);
+});
+
+test('selecting the All tab from a theme hides the theme controls', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([themeFixture({})]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-theme-0');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-controls'}),
+  ).not.toHaveLength(0);
+
+  // On the All tab there is no single theme, so no theme controls show.
+  await tap(renderer, 'superdigest-tab-all');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-controls'}),
+  ).toHaveLength(0);
+});
+
+test('pinning falls back to the All tab when the theme is gone after a reload', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes
+    .mockResolvedValueOnce([themeFixture({})])
+    .mockResolvedValueOnce([]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-theme-0');
+
+  await tap(renderer, 'superdigest-theme-pin');
+  expect(mockPinTheme).toHaveBeenCalledWith('sig-focus', true);
+  expect(textOf(renderer.toJSON())).toContain('All digests');
 });

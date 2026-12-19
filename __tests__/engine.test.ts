@@ -19,6 +19,9 @@ jest.mock('react-native', () => ({
       themeGraph: () => mockThemeGraph(),
       decideLink: (a: string, b: string, approve: boolean) =>
         mockDecideLink(a, b, approve),
+      renameTheme: (signature: string, name: string) =>
+        mockRenameTheme(signature, name),
+      pinTheme: (signature: string, pin: boolean) => mockPinTheme(signature, pin),
       export: (asMarkdown: boolean) => mockExport(asMarkdown),
     },
   },
@@ -28,6 +31,8 @@ const mockMap = jest.fn();
 const mockThemes = jest.fn();
 const mockThemeGraph = jest.fn();
 const mockDecideLink = jest.fn();
+const mockRenameTheme = jest.fn();
+const mockPinTheme = jest.fn();
 const mockExport = jest.fn();
 
 import {
@@ -61,6 +66,8 @@ beforeEach(() => {
     mockThemes,
     mockThemeGraph,
     mockDecideLink,
+    mockRenameTheme,
+    mockPinTheme,
     mockExport,
   ].forEach(m => m.mockReset());
 });
@@ -119,6 +126,18 @@ test('map forwards to the native module', async () => {
 test('themes forwards to the native module', async () => {
   mockThemes.mockResolvedValue([]);
   await expect(engine.themes()).resolves.toEqual([]);
+});
+
+test('renameTheme forwards the signature and name', async () => {
+  mockRenameTheme.mockResolvedValue(undefined);
+  await engine.renameTheme('sig', 'My theme');
+  expect(mockRenameTheme).toHaveBeenCalledWith('sig', 'My theme');
+});
+
+test('pinTheme forwards the signature and pin flag', async () => {
+  mockPinTheme.mockResolvedValue(undefined);
+  await engine.pinTheme('sig', true);
+  expect(mockPinTheme).toHaveBeenCalledWith('sig', true);
 });
 
 test('themeGraph forwards to the native module', async () => {

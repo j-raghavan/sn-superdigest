@@ -47,6 +47,10 @@ export type Cluster = {
   members: Digest[];
 };
 
+// A theme as the UI shows it: a cluster with a stable signature (for rename and
+// pin, so a choice survives reclustering) and whether the user has pinned it.
+export type Theme = Cluster & {signature: string; pinned: boolean};
+
 // A theme placed on the knowledge map: position and radius are 0..1.
 export type MapNode = {
   cluster: Cluster;
@@ -87,9 +91,11 @@ type SuperDigestEngineNative = {
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
   map(): Promise<MapNode[]>;
-  themes(): Promise<Cluster[]>;
+  themes(): Promise<Theme[]>;
   themeGraph(): Promise<ThemeGraph>;
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
+  renameTheme(signature: string, name: string): Promise<void>;
+  pinTheme(signature: string, pin: boolean): Promise<void>;
   export(asMarkdown: boolean): Promise<string>;
 };
 
@@ -113,11 +119,18 @@ export const engine = {
   ): Promise<Neighbour[]> => native.related(digest.id, limit),
   // The theme clusters placed on the knowledge map (static layout).
   map: (): Promise<MapNode[]> => native.map(),
-  // Every theme, biggest first: the full list behind the scrolling tabs, so a
-  // large collection's themes are all reachable even past the map's node cap.
-  themes: (): Promise<Cluster[]> => native.themes(),
+  // Every theme, pinned first then biggest: the full list behind the scrolling
+  // tabs, so a large collection's themes are all reachable past the map's cap.
+  themes: (): Promise<Theme[]> => native.themes(),
   // The knowledge graph: themes and the cross-theme connections between them.
   themeGraph: (): Promise<ThemeGraph> => native.themeGraph(),
+  // Give a theme a custom name (a blank name clears it), keyed by its signature
+  // so the name survives reclustering.
+  renameTheme: (signature: string, name: string): Promise<void> =>
+    native.renameTheme(signature, name),
+  // Pin or unpin a theme, so it stays first and is never dropped by the map's cap.
+  pinTheme: (signature: string, pin: boolean): Promise<void> =>
+    native.pinTheme(signature, pin),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.
   approveLink: (a: string, b: string): Promise<void> =>
     native.decideLink(a, b, true),

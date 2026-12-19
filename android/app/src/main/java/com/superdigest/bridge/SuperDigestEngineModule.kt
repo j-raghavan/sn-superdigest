@@ -16,9 +16,9 @@ import java.io.IOException
  * so it runs on the device and is excluded from the Kotlin coverage gate. All
  * engine work stays in native Kotlin for speed; JS only presents the results.
  *
- * The user's link decisions persist in the plugin's own private storage
- * (filesDir, no permission needed), reloaded when the module is created and
- * saved on every approve/reject, so confirmed and dismissed links survive a
+ * The user's link decisions and theme choices (custom names, pins) persist in
+ * the plugin's own private storage (filesDir, no permission needed), reloaded
+ * when the module is created and saved on every change, so they survive a
  * restart.
  *
  * Exposes one @ReactMethod per engine call, so its function count mirrors the
@@ -31,9 +31,13 @@ class SuperDigestEngineModule(
     private val engine = DigestEngine()
 
     init {
-        val file = File(reactApplicationContext.filesDir, LINKS_FILE)
-        if (file.exists()) {
-            engine.links.load(file.readText())
+        val links = File(reactApplicationContext.filesDir, LINKS_FILE)
+        if (links.exists()) {
+            engine.links.load(links.readText())
+        }
+        val themes = File(reactApplicationContext.filesDir, THEMES_FILE)
+        if (themes.exists()) {
+            engine.themeChoices.load(themes.readText())
         }
     }
 
@@ -118,10 +122,37 @@ class SuperDigestEngineModule(
         promise.resolve(EngineMarshal.nodes(engine.map()))
     }
 
-    /** Resolves every theme, biggest first: the full list behind the scrolling tabs. */
+    /** Resolves every theme, pinned first then biggest, each with its signature and pin state. */
     @ReactMethod
     fun themes(promise: Promise) {
-        promise.resolve(EngineMarshal.clusters(engine.themesBySize()))
+        promise.resolve(EngineMarshal.themeViews(engine.themeViews()))
+    }
+
+    /**
+     * Sets a custom name for the theme with [signature] (a blank name clears it),
+     * persists the choice, and resolves.
+     */
+    @ReactMethod
+    fun renameTheme(
+        signature: String,
+        name: String,
+        promise: Promise,
+    ) {
+        engine.themeChoices.rename(signature, name)
+        File(reactApplicationContext.filesDir, THEMES_FILE).writeText(engine.themeChoices.toJson())
+        promise.resolve(null)
+    }
+
+    /** Pins or unpins the theme with [signature], persists the choice, and resolves. */
+    @ReactMethod
+    fun pinTheme(
+        signature: String,
+        pin: Boolean,
+        promise: Promise,
+    ) {
+        engine.themeChoices.pin(signature, pin)
+        File(reactApplicationContext.filesDir, THEMES_FILE).writeText(engine.themeChoices.toJson())
+        promise.resolve(null)
     }
 
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
@@ -172,6 +203,7 @@ class SuperDigestEngineModule(
     companion object {
         const val NAME = "SuperDigestEngine"
         private const val LINKS_FILE = "link-decisions.json"
+        private const val THEMES_FILE = "theme-decisions.json"
         private const val EXPORT_DIR = "export"
         private const val EXPORT_MD = "superdigest-export.md"
         private const val EXPORT_JSON = "superdigest-export.json"

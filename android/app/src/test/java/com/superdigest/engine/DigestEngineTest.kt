@@ -188,6 +188,48 @@ class DigestEngineTest {
     }
 
     @Test
+    fun exportsAsMarkdownAndAsJson() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "one note")))
+        assertTrue(engine.export(asMarkdown = true).contains("one note"))
+        assertTrue(engine.export(asMarkdown = false).contains("one note"))
+    }
+
+    @Test
+    fun appliesTheUsersThemeNamesAndPins() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"deep work focus concentration","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"deep work focus attention","sourcePath":"Note/b.note","creationTime":2},
+                      {"content":"gardening tomatoes soil spring","sourcePath":"Note/c.note","creationTime":3}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val initial = engine.themeViews()
+        assertEquals(2, initial.size)
+        // Biggest first by default: the two-member focus theme leads the single-member one.
+        val biggest = initial.first()
+        assertEquals(2, biggest.cluster.members.size)
+        val small = initial.last()
+
+        // Renaming by signature changes only the displayed label.
+        engine.themeChoices.rename(small.signature, "Garden")
+        val renamed = engine.themeViews().first { it.signature == small.signature }
+        assertEquals("Garden", renamed.cluster.label)
+
+        // Pinning the smaller theme floats it ahead of the bigger one.
+        engine.themeChoices.pin(small.signature, true)
+        val top = engine.themeViews().first()
+        assertEquals(small.signature, top.signature)
+        assertTrue(top.pinned)
+    }
+
+    @Test
     fun laysTheThemesOutOnTheMap() {
         val engine = DigestEngine()
         engine.importBackup(

@@ -106,6 +106,20 @@ class ThemeGraphBuilderTest {
     }
 
     @Test
+    fun ignoresAConfirmedPartnerInTheSameTheme() {
+        val a1 = digest("a1", "deep work focus concentration")
+        val a2 = digest("a2", "gardening tomatoes soil spring")
+        val clusters = listOf(theme("Only", listOf(a1, a2)))
+        // The two are confirmed partners but sit in the same theme, so there is no
+        // cross-theme connection to draw.
+        val links = LinkDecisions().apply { approve("a1", "a2") }
+
+        val graph = ThemeGraphBuilder(clusters, DigestSimilarity(listOf(a1, a2)), links).build()
+
+        assertTrue(graph.links.isEmpty())
+    }
+
+    @Test
     fun countsAConfirmedPairOnceEvenWhenItIsAlsoASimilarityNeighbour() {
         val a = digest("a", "machine learning models training")
         val b = digest("b", "machine learning models analysis")

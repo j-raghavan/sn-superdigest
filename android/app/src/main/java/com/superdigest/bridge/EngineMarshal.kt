@@ -11,6 +11,7 @@ import com.superdigest.engine.Neighbour
 import com.superdigest.engine.Provenance
 import com.superdigest.engine.SearchResult
 import com.superdigest.engine.ThemeGraph
+import com.superdigest.engine.ThemeView
 
 /**
  * Turns the engine's results into the React Native bridge's WritableMap/Array
@@ -55,7 +56,17 @@ internal object EngineMarshal {
             }
         }
 
-    fun clusters(items: List<Cluster>): WritableArray = Arguments.createArray().apply { items.forEach { pushMap(cluster(it)) } }
+    fun themeViews(items: List<ThemeView>): WritableArray =
+        Arguments.createArray().apply {
+            items.forEach { view ->
+                pushMap(
+                    cluster(view.cluster).apply {
+                        putString("signature", view.signature)
+                        putBoolean("pinned", view.pinned)
+                    },
+                )
+            }
+        }
 
     fun nodes(items: List<MapNode>): WritableArray =
         Arguments.createArray().apply {
