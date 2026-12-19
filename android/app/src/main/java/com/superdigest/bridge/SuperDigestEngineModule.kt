@@ -118,6 +118,12 @@ class SuperDigestEngineModule(
         promise.resolve(EngineMarshal.nodes(engine.map()))
     }
 
+    /** Resolves every theme, biggest first: the full list behind the scrolling tabs. */
+    @ReactMethod
+    fun themes(promise: Promise) {
+        promise.resolve(EngineMarshal.clusters(engine.themesBySize()))
+    }
+
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
     @ReactMethod
     fun themeGraph(promise: Promise) {

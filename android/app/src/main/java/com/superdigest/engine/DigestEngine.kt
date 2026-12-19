@@ -119,18 +119,22 @@ class DigestEngine {
     fun map(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<MapNode> = MapLayout.layout(clusters(edgeThreshold))
 
     /**
+     * The themes biggest first: the canonical order the tabs, map and graph all
+     * share, so a theme's position is the same wherever it appears. The tab strip
+     * shows every theme (scrolling as the index for a large collection); the map
+     * and graph cap the visual at [MapLayout.MAX_NODES].
+     */
+    fun themesBySize(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> =
+        clusters(edgeThreshold).sortedByDescending { it.members.size }
+
+    /**
      * The knowledge graph: the themes (biggest first, capped at the map's node
      * limit) and the cross-theme connections between them, for the "Collection at
-     * the centre" graph mode. Reuses the same clustering the map shows so the two
-     * modes agree on the themes.
+     * the centre" graph mode. Reuses the same ordering the tabs show so the two
+     * agree on each theme's index.
      */
-    fun themeGraph(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): ThemeGraph {
-        val themes =
-            clusters(edgeThreshold)
-                .sortedByDescending { it.members.size }
-                .take(MapLayout.MAX_NODES)
-        return ThemeGraphBuilder(themes, similarity, links).build()
-    }
+    fun themeGraph(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): ThemeGraph =
+        ThemeGraphBuilder(themesBySize(edgeThreshold).take(MapLayout.MAX_NODES), similarity, links).build()
 
     /**
      * The digests for the user to keep: readable Markdown grouped by source

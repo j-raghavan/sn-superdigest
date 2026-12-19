@@ -22,6 +22,9 @@ import {COLORS, RADIUS, SPACE} from './theme';
 
 const ALL = 'all';
 const MAP = 'map';
+// The map and graph show at most this many themes for legibility (matching the
+// engine's MapLayout cap); every theme stays reachable through the tabs.
+const MAP_CAP = 15;
 
 // The home screen is a ring binder. Divider tabs run down the left edge (All, one
 // per discovered theme, and the Map); the selected tab opens its page across the
@@ -43,9 +46,9 @@ export default function HomeScreen(): React.JSX.Element {
   const [mapMode, setMapMode] = useState<'tree' | 'graph'>('tree');
 
   const load = useCallback(async () => {
-    const [all, nodes] = await Promise.all([engine.all(), engine.map()]);
+    const [all, themeList] = await Promise.all([engine.all(), engine.themes()]);
     setDigests(all);
-    setThemes(nodes.map(node => node.cluster));
+    setThemes(themeList);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -218,7 +221,7 @@ export default function HomeScreen(): React.JSX.Element {
                 </Pressable>
               </View>
               {mapMode === 'tree' ? (
-                <KnowledgeTree themes={themes} onOpen={setDetail} />
+                <KnowledgeTree themes={themes.slice(0, MAP_CAP)} onOpen={setDetail} />
               ) : (
                 <KnowledgeGraph onOpenTheme={index => onSelectTab(`theme-${index}`)} />
               )}

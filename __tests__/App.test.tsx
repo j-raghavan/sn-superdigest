@@ -12,6 +12,7 @@ jest.mock('../src/native/engine', () => ({
     all: jest.fn().mockResolvedValue([]),
     refresh: jest.fn().mockResolvedValue(0),
     map: jest.fn().mockResolvedValue([]),
+    themes: jest.fn().mockResolvedValue([]),
     importBackup: jest.fn().mockResolvedValue(0),
     search: jest.fn().mockResolvedValue([]),
   },

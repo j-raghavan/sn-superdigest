@@ -4,6 +4,7 @@ const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
 const mockRelated = jest.fn();
 const mockMap = jest.fn();
+const mockThemes = jest.fn();
 const mockThemeGraph = jest.fn();
 const mockExport = jest.fn();
 const mockPickBackup = jest.fn();
@@ -26,6 +27,7 @@ jest.mock('../src/native/engine', () => ({
     search: (query: string) => mockSearch(query),
     related: (digest: unknown) => mockRelated(digest),
     map: () => mockMap(),
+    themes: () => mockThemes(),
     themeGraph: () => mockThemeGraph(),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
   },
@@ -43,6 +45,7 @@ beforeEach(() => {
   mockSearch.mockReset();
   mockRelated.mockReset();
   mockMap.mockReset().mockResolvedValue([]);
+  mockThemes.mockReset().mockResolvedValue([]);
   mockThemeGraph.mockReset().mockResolvedValue({themes: [], links: []});
   mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
   mockPickBackup.mockReset();
@@ -302,17 +305,12 @@ test('a theme tab shows its digests, and the Map tab opens the knowledge map', a
   mockAll.mockResolvedValue([
     makeDigest({id: '1', text: 'deep work is valuable'}),
   ]);
-  mockMap.mockResolvedValue([
+  mockThemes.mockResolvedValue([
     {
-      cluster: {
-        label: '',
-        keywords: ['deep'],
-        summary: 'deep work is valuable',
-        members: [makeDigest({id: '1', text: 'deep work is valuable'})],
-      },
-      x: 0.5,
-      y: 0.5,
-      radius: 0.1,
+      label: '',
+      keywords: ['deep'],
+      summary: 'deep work is valuable',
+      members: [makeDigest({id: '1', text: 'deep work is valuable'})],
     },
   ]);
   mockRelated.mockResolvedValue([]);
@@ -351,17 +349,12 @@ test('a theme tab shows its digests, and the Map tab opens the knowledge map', a
 
 test('the map switches to the graph, and a graph theme opens that theme', async () => {
   mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
-  mockMap.mockResolvedValue([
+  mockThemes.mockResolvedValue([
     {
-      cluster: {
-        label: 'Focus',
-        keywords: ['focus'],
-        summary: 'deep work is valuable',
-        members: [makeDigest({id: '1', text: 'deep work is valuable'})],
-      },
-      x: 0.5,
-      y: 0.5,
-      radius: 0.1,
+      label: 'Focus',
+      keywords: ['focus'],
+      summary: 'deep work is valuable',
+      members: [makeDigest({id: '1', text: 'deep work is valuable'})],
     },
   ]);
   mockThemeGraph.mockResolvedValue({
@@ -406,17 +399,12 @@ test('selecting the All tab returns to the grouped browse list', async () => {
   mockAll.mockResolvedValue([
     makeDigest({id: '1', text: 'a plain note', type: 'NOTE'}),
   ]);
-  mockMap.mockResolvedValue([
+  mockThemes.mockResolvedValue([
     {
-      cluster: {
-        label: 'Focus',
-        keywords: ['deep'],
-        summary: 'a theme summary',
-        members: [makeDigest({id: '2', text: 'theme member only'})],
-      },
-      x: 0.5,
-      y: 0.5,
-      radius: 0.1,
+      label: 'Focus',
+      keywords: ['deep'],
+      summary: 'a theme summary',
+      members: [makeDigest({id: '2', text: 'theme member only'})],
     },
   ]);
 

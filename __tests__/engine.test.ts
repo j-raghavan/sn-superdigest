@@ -15,6 +15,7 @@ jest.mock('react-native', () => ({
       search: (query: string, limit: number) => mockSearch(query, limit),
       related: (id: string, limit: number) => mockRelated(id, limit),
       map: () => mockMap(),
+      themes: () => mockThemes(),
       themeGraph: () => mockThemeGraph(),
       decideLink: (a: string, b: string, approve: boolean) =>
         mockDecideLink(a, b, approve),
@@ -24,6 +25,7 @@ jest.mock('react-native', () => ({
 }));
 
 const mockMap = jest.fn();
+const mockThemes = jest.fn();
 const mockThemeGraph = jest.fn();
 const mockDecideLink = jest.fn();
 const mockExport = jest.fn();
@@ -56,6 +58,7 @@ beforeEach(() => {
     mockSearch,
     mockRelated,
     mockMap,
+    mockThemes,
     mockThemeGraph,
     mockDecideLink,
     mockExport,
@@ -111,6 +114,11 @@ test('related passes an explicit limit', async () => {
 test('map forwards to the native module', async () => {
   mockMap.mockResolvedValue([]);
   await expect(engine.map()).resolves.toEqual([]);
+});
+
+test('themes forwards to the native module', async () => {
+  mockThemes.mockResolvedValue([]);
+  await expect(engine.themes()).resolves.toEqual([]);
 });
 
 test('themeGraph forwards to the native module', async () => {

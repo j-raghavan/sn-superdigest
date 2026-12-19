@@ -87,6 +87,7 @@ type SuperDigestEngineNative = {
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
   map(): Promise<MapNode[]>;
+  themes(): Promise<Cluster[]>;
   themeGraph(): Promise<ThemeGraph>;
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
   export(asMarkdown: boolean): Promise<string>;
@@ -112,6 +113,9 @@ export const engine = {
   ): Promise<Neighbour[]> => native.related(digest.id, limit),
   // The theme clusters placed on the knowledge map (static layout).
   map: (): Promise<MapNode[]> => native.map(),
+  // Every theme, biggest first: the full list behind the scrolling tabs, so a
+  // large collection's themes are all reachable even past the map's node cap.
+  themes: (): Promise<Cluster[]> => native.themes(),
   // The knowledge graph: themes and the cross-theme connections between them.
   themeGraph: (): Promise<ThemeGraph> => native.themeGraph(),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.

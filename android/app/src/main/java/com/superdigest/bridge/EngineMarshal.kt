@@ -16,7 +16,10 @@ import com.superdigest.engine.ThemeGraph
  * Turns the engine's results into the React Native bridge's WritableMap/Array
  * shapes the JS shim (src/native/engine.ts) expects. Pure marshalling, no logic,
  * so it is excluded from the coverage gate and verified on the device.
+ *
+ * One small function per result shape, so its function count is by design.
  */
+@Suppress("TooManyFunctions")
 internal object EngineMarshal {
     fun status(status: DigestEngine.Status): WritableMap =
         Arguments.createMap().apply {
@@ -51,6 +54,8 @@ internal object EngineMarshal {
                 )
             }
         }
+
+    fun clusters(items: List<Cluster>): WritableArray = Arguments.createArray().apply { items.forEach { pushMap(cluster(it)) } }
 
     fun nodes(items: List<MapNode>): WritableArray =
         Arguments.createArray().apply {
