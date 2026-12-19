@@ -48,6 +48,21 @@ class DigestSimilarity(
     // which is what lets clustering stay near-linear instead of O(n^2).
     private val postings: Map<String, List<Int>> = buildPostings()
 
+    // Terms so common across the collection that sharing one says nothing specific:
+    // a term in the majority of digests links a digest to half the collection, which
+    // is the connection noise the review flagged (generic words like "data" or a
+    // document name like "engineering" that rides on every passage from one source).
+    // postings[term].size is the term's document frequency. This narrows which shared
+    // terms justify a connection; it does not touch the Tokenizer, so these words stay
+    // fully searchable, and it is off for a small collection where "majority" is not
+    // yet meaningful.
+    private val genericTerms: Set<String> =
+        if (digests.size < GENERIC_MIN_CORPUS) {
+            emptySet()
+        } else {
+            postings.filterValues { it.size * 2 > digests.size }.keys
+        }
+
     private fun buildIdentityIndex(): Map<Digest, Int> {
         val map = IdentityHashMap<Digest, Int>(digests.size)
         digests.forEachIndexed { index, digest -> map.putIfAbsent(digest, index) }
@@ -107,7 +122,12 @@ class DigestSimilarity(
         }
     }
 
-    /** The digests most similar to [digest], best first, excluding it and anything with no overlap. */
+    /**
+     * The digests most similar to [digest], best first, excluding it, anything with
+     * no overlap, and anything whose only overlap is generic, corpus-wide terms (so
+     * a suggestion rests on something the two passages specifically share, not words
+     * half the collection uses).
+     */
     fun related(
         digest: Digest,
         limit: Int = DEFAULT_LIMIT,
@@ -115,13 +135,15 @@ class DigestSimilarity(
         val target = positionOf(digest)
         if (target < 0 || norms[target] == 0.0) return emptyList()
         // Only the candidates share a term with the target, so each scores strictly
-        // above zero (a shared term gives a positive dot product), which is why no
-        // ">0" filter is needed here. Sorting them by index keeps the tie order the
-        // old full scan produced, so the ranking is unchanged, only cheaper.
+        // above zero (a shared term gives a positive dot product). Sorting them by
+        // index keeps the tie order the old full scan produced. A candidate is kept
+        // only when it shares a non-generic term, so sharedTerms (which drops the
+        // generic ones) is the gate, computed once per candidate.
         return candidateIndices(target)
             .sorted()
             .asSequence()
             .map { Neighbour(digests[it], cosine(target, it), sharedTerms(target, it)) }
+            .filter { it.sharedTerms.isNotEmpty() }
             .sortedByDescending { it.similarity }
             .take(limit)
             .toList()
@@ -177,7 +199,7 @@ class DigestSimilarity(
         val first = vectors[a]
         val second = vectors[b]
         return first.keys
-            .filter { it in second }
+            .filter { it in second && it !in genericTerms }
             .sortedWith(compareByDescending<String> { first.getValue(it) + second.getValue(it) }.thenBy { it })
             .take(MAX_SHARED_TERMS)
     }
@@ -185,5 +207,10 @@ class DigestSimilarity(
     companion object {
         const val DEFAULT_LIMIT = 10
         private const val MAX_SHARED_TERMS = 3
+
+        // Below this many digests, no term is treated as generic: "the majority of
+        // digests" is not yet a meaningful signal in a handful of passages, and
+        // gating would only hide the few connections such a collection has.
+        private const val GENERIC_MIN_CORPUS = 5
     }
 }

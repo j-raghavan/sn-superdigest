@@ -94,4 +94,47 @@ class DigestSimilarityTest {
         assertTrue(model.related(withEmpty[0]).isEmpty())
         assertEquals(0.0, model.similarity(withEmpty[0], withEmpty[1]), 1e-9)
     }
+
+    @Test
+    fun aTermInTheMajorityOfDigestsDoesNotJustifyAConnection() {
+        // "engineering" is in five of six digests, so it is corpus-wide noise.
+        val corpus =
+            listOf(
+                digest("1", "engineering alpha beta"),
+                digest("2", "engineering alpha beta"),
+                digest("3", "engineering gamma"),
+                digest("4", "engineering delta"),
+                digest("5", "engineering epsilon"),
+                digest("6", "zeta"),
+            )
+        val model = DigestSimilarity(corpus)
+
+        val neighbours = model.related(corpus[0])
+
+        // Only digest 2 shares a distinctive term; 3, 4 and 5 share only the
+        // corpus-wide "engineering", so they are dropped rather than suggested.
+        assertEquals(listOf("2"), neighbours.map { it.digest.id })
+        // And "engineering" is never shown as the reason, even for the kept neighbour.
+        assertEquals(setOf("alpha", "beta"), neighbours[0].sharedTerms.toSet())
+    }
+
+    @Test
+    fun aGenericOnlyOverlapYieldsNoSharedTermsAndNoSuggestion() {
+        // "engineering" is in all five, so it is generic; every pair shares only it.
+        val corpus =
+            listOf(
+                digest("1", "engineering alpha"),
+                digest("2", "engineering beta"),
+                digest("3", "engineering gamma"),
+                digest("4", "engineering delta"),
+                digest("5", "engineering epsilon"),
+            )
+        val model = DigestSimilarity(corpus)
+
+        // neighbourOf still answers (confirmed links are pinned elsewhere), but the
+        // generic term is not offered as a reason.
+        assertTrue(model.neighbourOf(corpus[0], corpus[1])!!.sharedTerms.isEmpty())
+        // related drops the generic-only pairs entirely.
+        assertTrue(model.related(corpus[0]).isEmpty())
+    }
 }
