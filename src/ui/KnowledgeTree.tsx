@@ -2,6 +2,7 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {LayoutChangeEvent, Pressable, StyleSheet, Text, View} from 'react-native';
 import {Cluster, Digest, Neighbour, engine} from '../native/engine';
 import {Point, SizedNode, layoutTree} from '../domain/treeLayout';
+import {leadLine} from '../domain/relations';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 // The knowledge map as a focus+context (fisheye) node-link tree. You tap to
@@ -213,7 +214,7 @@ function buildStructure(
           .slice(0, RELATED)
           .map(n => digestNode(`${id}/d${n.digest.id}`, n.digest, depth + 1))
       : [];
-    return {id, kind: 'digest', label: lead(digest.text), digest, children};
+    return {id, kind: 'digest', label: leadLine(digest.text, LEAF_LEAD), digest, children};
   };
   return {
     id: ROOT,
@@ -228,18 +229,6 @@ function buildStructure(
       return {id, kind: 'theme', label, themeIndex: index, children};
     }),
   };
-}
-
-// A short, clean lead for a leaf label: the opening of the passage, cut at a
-// word boundary with an ellipsis when it runs long.
-function lead(text: string): string {
-  const trimmed = text.trim();
-  if (trimmed.length <= LEAF_LEAD) {
-    return trimmed;
-  }
-  const cut = trimmed.slice(0, LEAF_LEAD);
-  const space = cut.lastIndexOf(' ');
-  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 function withoutSubtree(expanded: Set<string>, id: string): Set<string> {

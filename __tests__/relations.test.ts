@@ -1,4 +1,10 @@
-import {relationReasons, shortDate, sourceLabel} from '../src/domain/relations';
+import {
+  countLabel,
+  leadLine,
+  relationReasons,
+  shortDate,
+  sourceLabel,
+} from '../src/domain/relations';
 import type {Neighbour} from '../src/native/engine';
 import {makeDigest} from './helpers/render';
 
@@ -47,6 +53,20 @@ test('sourceLabel includes the page when present', () => {
     'Book · p.17',
   );
   expect(sourceLabel(makeDigest({id: '2', documentName: 'Book'}))).toBe('Book');
+});
+
+test('countLabel is singular for one and plural otherwise', () => {
+  expect(countLabel(1, 'digest')).toBe('1 digest');
+  expect(countLabel(0, 'digest')).toBe('0 digests');
+  expect(countLabel(17, 'theme')).toBe('17 themes');
+});
+
+test('leadLine keeps short text and trims long text at a word, else hard-cuts', () => {
+  expect(leadLine('short enough')).toBe('short enough'); // default max, no trim
+  const lead = leadLine('This is a long passage to be trimmed somewhere', 20);
+  expect(lead.endsWith('…')).toBe(true);
+  expect(lead).not.toContain('trimmed');
+  expect(leadLine('x'.repeat(40), 10)).toBe('xxxxxxxxxx…'); // no space to break on
 });
 
 test('shortDate formats a timestamp and blanks an unset one', () => {

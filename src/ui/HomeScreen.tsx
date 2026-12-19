@@ -129,6 +129,7 @@ export default function HomeScreen(): React.JSX.Element {
         onClose={() => setDetail(null)}
         onRelated={setRelated}
         onOpenSource={onOpenSource}
+        onOpenDigest={setDetail}
       />
     );
   }

@@ -235,7 +235,7 @@ test('tapping a digest opens its detail, then its related panel, then back', asy
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onPress();
   });
-  expect(textOf(renderer.toJSON())).toContain('See related digests');
+  expect(textOf(renderer.toJSON())).toContain('Explore connections');
 
   // Opening the source asks the host to open the digest's document.
   await act(async () => {
@@ -258,7 +258,7 @@ test('tapping a digest opens its detail, then its related panel, then back', asy
       .props.onPress();
   });
   // Back from related returns to the digest detail it was opened from.
-  expect(textOf(renderer.toJSON())).toContain('See related digests');
+  expect(textOf(renderer.toJSON())).toContain('Explore connections');
 
   // Back from detail returns to the browse list.
   await act(async () => {

@@ -1,32 +1,55 @@
-import React from 'react';
+import React, {useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {Digest} from '../native/engine';
-import {sourceLabel} from '../domain/relations';
+import {Digest, Neighbour, engine} from '../native/engine';
+import {leadLine, relationReasons, sourceLabel} from '../domain/relations';
 import {COLORS, RADIUS, SPACE} from './theme';
 
-// One digest in full: its excerpt, the user's annotations, where it came from
-// (with a jump back to the source), and a way into its related digests.
+const TOP_RELATED = 3;
+
+// The workspace for one idea: a short descriptive title and its source, the full
+// passage in the same reading type as the binder, the user's annotations, the
+// top few related ideas inline (tap to follow one), and the ways out: open the
+// original source or explore every connection.
 export default function DigestDetail({
   digest,
   onClose,
   onRelated,
   onOpenSource,
+  onOpenDigest,
 }: {
   digest: Digest;
   onClose: () => void;
   onRelated: (digest: Digest) => void;
   onOpenSource: (digest: Digest) => void;
+  onOpenDigest: (digest: Digest) => void;
 }): React.JSX.Element {
   const annotations = digest.comment.trim();
+  const [related, setRelated] = useState<Neighbour[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    engine.related(digest, TOP_RELATED).then(found => {
+      if (active) {
+        setRelated(found);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [digest]);
+
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Text style={styles.title}>Digest</Text>
         <Pressable testID="superdigest-detail-back" onPress={onClose}>
-          <Text style={styles.action}>Back</Text>
+          <Text style={styles.action}>‹ Back</Text>
         </Pressable>
+        <Text style={styles.source} numberOfLines={1}>
+          {sourceLabel(digest)}
+        </Text>
       </View>
-      <ScrollView style={styles.body}>
+      <ScrollView style={styles.body} contentContainerStyle={styles.bodyInner}>
+        <Text style={styles.title}>{leadLine(digest.text, 72)}</Text>
         <Text style={styles.excerpt}>{digest.text}</Text>
 
         <Text style={styles.sectionLabel}>Annotations</Text>
@@ -34,8 +57,28 @@ export default function DigestDetail({
           {annotations !== '' ? annotations : 'No annotations'}
         </Text>
 
-        <Text style={styles.sectionLabel}>Source</Text>
-        <Text style={styles.sectionBody}>{sourceLabel(digest)}</Text>
+        <Text style={styles.sectionLabel}>Related ideas</Text>
+        {related.length === 0 ? (
+          <Text style={styles.sectionBody}>No related digests yet</Text>
+        ) : (
+          related.map(neighbour => {
+            const reasons = relationReasons(digest, neighbour);
+            return (
+              <Pressable
+                key={neighbour.digest.id}
+                testID={`superdigest-detail-related-${neighbour.digest.id}`}
+                style={styles.related}
+                onPress={() => onOpenDigest(neighbour.digest)}>
+                <Text style={styles.relatedText} numberOfLines={2}>
+                  {neighbour.digest.text}
+                </Text>
+                {reasons.length > 0 ? (
+                  <Text style={styles.relatedReason}>{reasons.join(' · ')}</Text>
+                ) : null}
+              </Pressable>
+            );
+          })
+        )}
 
         <View style={styles.buttons}>
           <Pressable
@@ -49,7 +92,7 @@ export default function DigestDetail({
             style={[styles.button, styles.buttonPrimary]}
             onPress={() => onRelated(digest)}>
             <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
-              See related digests
+              Explore connections
             </Text>
           </Pressable>
         </View>
@@ -66,13 +109,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACE.lg,
     paddingVertical: SPACE.md,
+    backgroundColor: COLORS.fill,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
+    borderBottomColor: COLORS.edge,
   },
-  title: {fontSize: 22, fontWeight: '700', color: COLORS.ink},
-  action: {fontSize: 17, color: COLORS.ink},
-  body: {flex: 1, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg},
-  excerpt: {fontSize: 22, color: COLORS.ink, lineHeight: 32},
+  action: {fontSize: 17, color: COLORS.ink, fontWeight: '600'},
+  source: {flex: 1, marginLeft: SPACE.lg, fontSize: 15, color: COLORS.muted, textAlign: 'right'},
+  body: {flex: 1},
+  bodyInner: {paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: SPACE.xl},
+  title: {fontSize: 26, fontWeight: '700', color: COLORS.ink, lineHeight: 34},
+  excerpt: {
+    marginTop: SPACE.md,
+    fontSize: 20,
+    color: COLORS.ink,
+    lineHeight: 30,
+    fontFamily: 'serif',
+  },
   sectionLabel: {
     marginTop: SPACE.xl,
     fontSize: 13,
@@ -82,7 +134,17 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   sectionBody: {marginTop: SPACE.sm, fontSize: 17, color: COLORS.ink, lineHeight: 24},
-  buttons: {flexDirection: 'row', marginTop: SPACE.xl, marginBottom: SPACE.xl},
+  related: {
+    marginTop: SPACE.md,
+    borderWidth: 1,
+    borderColor: COLORS.hair,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.md,
+  },
+  relatedText: {fontSize: 17, color: COLORS.ink, lineHeight: 24, fontFamily: 'serif'},
+  relatedReason: {marginTop: SPACE.xs, fontSize: 14, color: COLORS.muted},
+  buttons: {flexDirection: 'row', marginTop: SPACE.xl},
   button: {
     borderWidth: 1,
     borderColor: COLORS.line,
