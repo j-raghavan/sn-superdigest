@@ -131,10 +131,36 @@ class SuperDigestEngineModule(
         promise.resolve(null)
     }
 
+    /**
+     * Writes the current digests to a portable file the user owns, Markdown when
+     * [asMarkdown] (for Obsidian, Logseq and the like) and JSON otherwise, in the
+     * plugin's external files directory (no permission needed, visible to a file
+     * manager); resolves the file's absolute path.
+     */
+    @ReactMethod
+    fun export(
+        asMarkdown: Boolean,
+        promise: Promise,
+    ) {
+        try {
+            val dir = File(reactApplicationContext.getExternalFilesDir(null), EXPORT_DIR)
+            dir.mkdirs()
+            val file = File(dir, if (asMarkdown) EXPORT_MD else EXPORT_JSON)
+            file.writeText(engine.export(asMarkdown))
+            promise.resolve(file.absolutePath)
+        } catch (error: IOException) {
+            promise.reject(ERR_EXPORT, error)
+        }
+    }
+
     companion object {
         const val NAME = "SuperDigestEngine"
         private const val LINKS_FILE = "link-decisions.json"
+        private const val EXPORT_DIR = "export"
+        private const val EXPORT_MD = "superdigest-export.md"
+        private const val EXPORT_JSON = "superdigest-export.json"
         private const val ERR_IMPORT = "E_IMPORT"
         private const val ERR_PROVIDER = "E_PROVIDER"
+        private const val ERR_EXPORT = "E_EXPORT"
     }
 }

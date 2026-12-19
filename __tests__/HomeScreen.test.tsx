@@ -4,6 +4,7 @@ const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
 const mockRelated = jest.fn();
 const mockMap = jest.fn();
+const mockExport = jest.fn();
 const mockPickBackup = jest.fn();
 const mockOpenSource = jest.fn();
 
@@ -24,6 +25,7 @@ jest.mock('../src/native/engine', () => ({
     search: (query: string) => mockSearch(query),
     related: (digest: unknown) => mockRelated(digest),
     map: () => mockMap(),
+    exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
   },
 }));
 
@@ -39,6 +41,7 @@ beforeEach(() => {
   mockSearch.mockReset();
   mockRelated.mockReset();
   mockMap.mockReset().mockResolvedValue([]);
+  mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
   mockPickBackup.mockReset();
   mockOpenSource.mockReset().mockResolvedValue(true);
 });
@@ -171,6 +174,31 @@ test('cancelling the backup picker imports nothing', async () => {
 
   expect(mockImportBackup).not.toHaveBeenCalled();
   expect(textOf(renderer.toJSON())).not.toContain('Working...');
+});
+
+test('exports from the menu and shows where the file was written', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  mockExport.mockResolvedValue('/sdcard/export/superdigest-export.json');
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-export-json');
+
+  expect(mockExport).toHaveBeenCalledWith(false);
+  expect(textOf(renderer.toJSON())).toContain('/sdcard/export/superdigest-export.json');
+
+  // The notice can be dismissed.
+  await tap(renderer, 'superdigest-notice');
+  expect(textOf(renderer.toJSON())).not.toContain('superdigest-export.json');
+});
+
+test('exports Markdown from the menu', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-export-md');
+  expect(mockExport).toHaveBeenCalledWith(true);
 });
 
 test('toggles between two-column and single-column reading', async () => {

@@ -38,6 +38,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [related, setRelated] = useState<Digest | null>(null);
   const [columns, setColumns] = useState<1 | 2>(2);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [all, nodes] = await Promise.all([engine.all(), engine.map()]);
@@ -76,6 +77,17 @@ export default function HomeScreen(): React.JSX.Element {
       setBusy(false);
     }
   }, [load]);
+
+  const onExport = useCallback(async (asMarkdown: boolean) => {
+    setMenuOpen(false);
+    setBusy(true);
+    try {
+      const path = await engine.exportDigests(asMarkdown);
+      setNotice(`Exported to ${path}`);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
 
   const onSearch = useCallback(async (text: string) => {
     setQuery(text);
@@ -157,7 +169,30 @@ export default function HomeScreen(): React.JSX.Element {
           <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
             <Text style={styles.menuItem}>Import backup</Text>
           </Pressable>
+          <Pressable
+            testID="superdigest-export-md"
+            onPress={() => onExport(true)}
+            disabled={busy}>
+            <Text style={styles.menuItem}>Export Markdown</Text>
+          </Pressable>
+          <Pressable
+            testID="superdigest-export-json"
+            onPress={() => onExport(false)}
+            disabled={busy}>
+            <Text style={styles.menuItem}>Export JSON</Text>
+          </Pressable>
         </View>
+      ) : null}
+      {notice !== null ? (
+        <Pressable
+          testID="superdigest-notice"
+          style={styles.notice}
+          onPress={() => setNotice(null)}>
+          <Text style={styles.noticeText} numberOfLines={2}>
+            {notice}
+          </Text>
+          <Text style={styles.noticeDismiss}>Dismiss</Text>
+        </Pressable>
       ) : null}
 
       <View style={styles.body}>
@@ -371,7 +406,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.lg,
     paddingVertical: SPACE.md,
   },
-  menuItem: {fontSize: 16, color: COLORS.ink},
+  menuItem: {fontSize: 16, color: COLORS.ink, paddingVertical: SPACE.sm},
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACE.lg,
+    paddingVertical: SPACE.md,
+    backgroundColor: COLORS.ink,
+  },
+  noticeText: {flex: 1, fontSize: 14, color: COLORS.paper, marginRight: SPACE.md},
+  noticeDismiss: {fontSize: 14, color: COLORS.paper, fontWeight: '700'},
   // The binder: tab strip, ring spine, then the page.
   body: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
   tabColumn: {width: 74, flexShrink: 0},

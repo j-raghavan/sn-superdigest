@@ -69,6 +69,7 @@ type SuperDigestEngineNative = {
   related(id: string, limit: number): Promise<Neighbour[]>;
   map(): Promise<MapNode[]>;
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
+  export(asMarkdown: boolean): Promise<string>;
 };
 
 const native = NativeModules.SuperDigestEngine as SuperDigestEngineNative;
@@ -97,4 +98,8 @@ export const engine = {
   // Dismiss a suggested link, so it is never suggested again.
   rejectLink: (a: string, b: string): Promise<void> =>
     native.decideLink(a, b, false),
+  // Write the digests to a portable file the user owns (Markdown or JSON);
+  // resolves the file's path on the device.
+  exportDigests: (asMarkdown: boolean): Promise<string> =>
+    native.export(asMarkdown),
 };

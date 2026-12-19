@@ -17,12 +17,14 @@ jest.mock('react-native', () => ({
       map: () => mockMap(),
       decideLink: (a: string, b: string, approve: boolean) =>
         mockDecideLink(a, b, approve),
+      export: (asMarkdown: boolean) => mockExport(asMarkdown),
     },
   },
 }));
 
 const mockMap = jest.fn();
 const mockDecideLink = jest.fn();
+const mockExport = jest.fn();
 
 import {
   DEFAULT_RELATED_LIMIT,
@@ -53,6 +55,7 @@ beforeEach(() => {
     mockRelated,
     mockMap,
     mockDecideLink,
+    mockExport,
   ].forEach(m => m.mockReset());
 });
 
@@ -117,4 +120,12 @@ test('rejectLink decides the link as dismissed', async () => {
   mockDecideLink.mockResolvedValue(undefined);
   await engine.rejectLink('a', 'b');
   expect(mockDecideLink).toHaveBeenCalledWith('a', 'b', false);
+});
+
+test('exportDigests forwards the format and returns the file path', async () => {
+  mockExport.mockResolvedValue('/sdcard/export/superdigest-export.md');
+  await expect(engine.exportDigests(true)).resolves.toBe(
+    '/sdcard/export/superdigest-export.md',
+  );
+  expect(mockExport).toHaveBeenCalledWith(true);
 });
