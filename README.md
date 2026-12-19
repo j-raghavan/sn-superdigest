@@ -85,10 +85,13 @@ and a timeline that places a dot for every captured passage along a dated axis.
 
 ## How it works
 
-SuperDigest reads a Digest backup you export from the Digest app, normalizes
-each entry while keeping its source (file, page, author, annotation), and builds
-a small on-device index. Relationships come from classic text analysis running
-locally, so there is nothing to sign in to and nothing to send anywhere.
+SuperDigest reads your live Digest collection straight from the device, through
+the Supernote Knowledge app's content provider, so it is always current with no
+manual export. If that live source is not available, you can import a `.snbak`
+backup instead; both paths end at the same normalized entry, which keeps its
+source (file, page, author, annotation) and feeds a small on-device index.
+Relationships come from classic text analysis running locally, so there is
+nothing to sign in to and nothing to send anywhere.
 
 The heavy work runs in a native Kotlin engine, off the UI thread, so it stays
 fast on a large collection. React Native handles only the screens. See
