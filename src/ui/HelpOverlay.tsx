@@ -26,9 +26,11 @@ export default function HelpOverlay({
   onClose: () => void;
 }): React.JSX.Element {
   const {width, height} = useWindowDimensions();
+  // Fit it well inside the screen so it reads as a panel, not a full page: leave
+  // a clear margin on every side and room for the button below.
   const scale = Math.min(
-    (width * 0.96) / OVERVIEW_SIZE.width,
-    (height * 0.84) / OVERVIEW_SIZE.height,
+    (width * 0.82) / OVERVIEW_SIZE.width,
+    (height * 0.72) / OVERVIEW_SIZE.height,
   );
   const shown = {
     width: Math.round(OVERVIEW_SIZE.width * scale),
@@ -63,7 +65,7 @@ export default function HelpOverlay({
 const styles = StyleSheet.create({
   scrim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 20,
