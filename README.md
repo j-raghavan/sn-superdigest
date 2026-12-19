@@ -2,6 +2,12 @@
 
 <img src="assets/logo.svg" alt="SuperDigest" width="88" align="right">
 
+[![CI](https://github.com/j-raghavan/sn-superdigest/actions/workflows/ci.yml/badge.svg)](https://github.com/j-raghavan/sn-superdigest/actions/workflows/ci.yml)
+![Coverage](https://img.shields.io/badge/coverage-97%25%2B-brightgreen)
+![Platform](https://img.shields.io/badge/platform-Supernote-blue)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/j-raghavan/sn-superdigest?include_prereleases)](https://github.com/j-raghavan/sn-superdigest/releases)
+
 A plugin for Supernote that helps you make sense of your Digests together.
 
 <p align="center">
