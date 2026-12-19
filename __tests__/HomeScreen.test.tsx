@@ -334,7 +334,7 @@ test('a theme tab shows its digests, and the Map tab opens the knowledge map', a
   });
   expect(textOf(renderer.toJSON())).toContain('Knowledge map');
 
-  // The theme is a node in the map; tapping it grows its digest.
+  // The theme is a node in the map; tapping it reveals its digest.
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-tree-t0'}).props.onPress();
   });
@@ -342,11 +342,11 @@ test('a theme tab shows its digests, and the Map tab opens the knowledge map', a
     renderer.root.findAllByProps({testID: 'superdigest-tree-t0/d1'}),
   ).not.toHaveLength(0);
 
-  // Expanding that digest node loads its related digests from the engine.
+  // Tapping the digest opens it (the digest detail), on the first tap.
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-tree-t0/d1'}).props.onPress();
   });
-  expect(mockRelated).toHaveBeenCalled();
+  expect(textOf(renderer.toJSON())).toContain('Open source');
 });
 
 test('the map switches to the graph, and a graph theme opens that theme', async () => {

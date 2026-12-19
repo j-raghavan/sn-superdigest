@@ -1,19 +1,14 @@
-const mockRelated = jest.fn();
-
-jest.mock('../src/native/engine', () => ({
-  engine: {related: (digest: unknown) => mockRelated(digest)},
-}));
+jest.mock('../src/native/engine', () => ({engine: {}}));
 
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import KnowledgeTree from '../src/ui/KnowledgeTree';
 import {makeDigest, textOf} from './helpers/render';
-import type {Cluster, Neighbour} from '../src/native/engine';
+import type {Cluster} from '../src/native/engine';
 
 const mockOpen = jest.fn();
 
 beforeEach(() => {
-  mockRelated.mockReset().mockResolvedValue([]);
   mockOpen.mockReset();
 });
 
@@ -23,15 +18,6 @@ function theme(label: string, ids: string[]): Cluster {
     keywords: [label],
     summary: label,
     members: ids.map(id => makeDigest({id, text: `digest ${id}`})),
-  };
-}
-
-function neighbour(id: string): Neighbour {
-  return {
-    digest: makeDigest({id, text: `digest ${id}`}),
-    similarity: 0.5,
-    sharedTerms: ['x'],
-    approved: false,
   };
 }
 
@@ -134,61 +120,26 @@ test('tapping the focused node again collapses it', async () => {
   expect(widthOf(renderer, 'superdigest-tree-t0')).toBe(210);
 });
 
-test('re-tapping a focused leaf digest opens it instead of collapsing', async () => {
-  // No related digests, so the member digest is a leaf once focused.
+test('re-focusing an already-expanded theme keeps it expanded', async () => {
+  const renderer = await render([theme('Focus', ['1']), theme('Other', ['9'])]);
+
+  await tap(renderer, 'superdigest-tree-t0'); // expand and focus t0
+  await tap(renderer, 'superdigest-tree-t1'); // expand and focus t1; t0 stays expanded
+  // t0 is expanded but not the focus: tapping it re-focuses without collapsing.
+  await tap(renderer, 'superdigest-tree-t0');
+  expect(renderer.root.findByProps({testID: 'superdigest-tree-t0/d1'})).toBeTruthy();
+  expect(widthOf(renderer, 'superdigest-tree-t0/d1')).toBe(210);
+});
+
+test('tapping a digest opens it on the first tap', async () => {
   const renderer = await render([theme('Focus', ['1'])]);
 
-  await tap(renderer, 'superdigest-tree-t0'); // focus theme, show member
-  await tap(renderer, 'superdigest-tree-t0/d1'); // focus the leaf, load related -> none
-  expect(mockOpen).not.toHaveBeenCalled();
-
-  await tap(renderer, 'superdigest-tree-t0/d1'); // leaf, nothing to expand: open it
+  await tap(renderer, 'superdigest-tree-t0'); // reveal the theme's digests
+  await tap(renderer, 'superdigest-tree-t0/d1'); // a single tap opens the digest
   expect(mockOpen).toHaveBeenCalledTimes(1);
   expect(mockOpen.mock.calls[0][0]).toMatchObject({id: '1'});
-  // Opening does not collapse the branch: the leaf is still on screen.
+  // Opening does not collapse the branch: the digest is still on screen.
   expect(renderer.root.findByProps({testID: 'superdigest-tree-t0/d1'})).toBeTruthy();
-});
-
-test('focusing a digest walks the related graph, loading once and capping depth', async () => {
-  mockRelated.mockResolvedValue([neighbour('9')]);
-  const renderer = await render([theme('Focus', ['1'])]);
-
-  await tap(renderer, 'superdigest-tree-t0'); // focus theme
-  await tap(renderer, 'superdigest-tree-t0/d1'); // focus digest, load related -> 9
-  expect(mockRelated).toHaveBeenCalledTimes(1);
-  expect(renderer.root.findByProps({testID: 'superdigest-tree-t0/d1/d9'})).toBeTruthy();
-
-  await tap(renderer, 'superdigest-tree-t0/d1/d9'); // depth 3 -> load 9's related
-  expect(mockRelated).toHaveBeenCalledTimes(2);
-  const deep = 'superdigest-tree-t0/d1/d9/d9';
-  expect(renderer.root.findByProps({testID: deep})).toBeTruthy();
-
-  await tap(renderer, deep); // depth 4: capped, no new children, related cached
-  expect(mockRelated).toHaveBeenCalledTimes(2);
-  expect(renderer.root.findAllByProps({testID: `${deep}/d9`})).toHaveLength(0);
-
-  // Re-focusing an already-expanded ancestor keeps it expanded...
-  await tap(renderer, 'superdigest-tree-t0/d1');
-  // ...and tapping it again collapses it, removing its whole subtree.
-  await tap(renderer, 'superdigest-tree-t0/d1');
-  expect(renderer.root.findAllByProps({testID: 'superdigest-tree-t0/d1/d9'})).toHaveLength(0);
-
-  // Tapping an ancestor re-focuses it: the themes become the frontier again.
-  await tap(renderer, 'superdigest-tree-root');
-  expect(widthOf(renderer, 'superdigest-tree-t0')).toBe(210);
-});
-
-test('a focused digest expands before its related digests have loaded', async () => {
-  let resolve: (value: Neighbour[]) => void = () => {};
-  mockRelated.mockReturnValue(new Promise<Neighbour[]>(r => (resolve = r)));
-  const renderer = await render([theme('Focus', ['1'])]);
-
-  await tap(renderer, 'superdigest-tree-t0');
-  await tap(renderer, 'superdigest-tree-t0/d1');
-  expect(renderer.root.findAllByProps({testID: 'superdigest-tree-t0/d1/d9'})).toHaveLength(0);
-
-  await act(async () => resolve([neighbour('9')]));
-  expect(renderer.root.findByProps({testID: 'superdigest-tree-t0/d1/d9'})).toBeTruthy();
 });
 
 test('auto-zooms onto the focus when measured, and resets back to the themes', async () => {
@@ -207,8 +158,7 @@ test('auto-zooms onto the focus when measured, and resets back to the themes', a
 
 test('tolerates a focus whose node disappears when the themes change', async () => {
   const renderer = await render([theme('Focus', ['1'])]);
-  await tap(renderer, 'superdigest-tree-t0');
-  await tap(renderer, 'superdigest-tree-t0/d1'); // focus is now a member digest
+  await tap(renderer, 'superdigest-tree-t0'); // focus is now a theme
 
   await act(async () => {
     renderer.update(<KnowledgeTree themes={[]} onOpen={mockOpen} />);

@@ -1,6 +1,6 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {LayoutChangeEvent, Pressable, StyleSheet, Text, View} from 'react-native';
-import {Cluster, Digest, Neighbour, engine} from '../native/engine';
+import {Cluster, Digest} from '../native/engine';
 import {Point, SizedNode, layoutTree} from '../domain/treeLayout';
 import {leadLine} from '../domain/relations';
 import {COLORS, RADIUS, SPACE} from './theme';
@@ -11,8 +11,9 @@ import {COLORS, RADIUS, SPACE} from './theme';
 // branching shape is kept but the lowest level is what you can actually read.
 // The view auto-zooms onto that frontier. Tapping a shrunken ancestor re-focuses
 // there, which is how you navigate back out. e-ink friendly: no animation.
-const MAX_DEPTH = 4;
-const RELATED = 6;
+//
+// The tree is pure navigation: tap a theme to reveal its digests, tap a digest
+// to open it. Cross-idea discovery lives in the graph mode, not here.
 const VIEWPORT_PADDING = 12;
 const EDGE = 2;
 const ROOT = 'root';
@@ -40,7 +41,6 @@ export default function KnowledgeTree({
   onOpen: (digest: Digest) => void;
 }): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [related, setRelated] = useState<Record<string, Neighbour[]>>({});
   const [focusId, setFocusId] = useState<string>(ROOT);
   const [viewport, setViewport] = useState<{w: number; h: number}>({w: 0, h: 0});
 
@@ -57,33 +57,28 @@ export default function KnowledgeTree({
   }, []);
 
   const onNodePress = useCallback(
-    async (node: TNode) => {
-      // Re-tapping the node you are already focused on: a leaf digest (nothing
-      // left to expand) opens so you can read it; anything with children
-      // collapses. Tapping any other node focuses it (and expands it, loading
-      // related digests once).
+    (node: TNode) => {
+      // A digest is a leaf: a single tap opens it to read. A theme expands to
+      // reveal its digests, and collapses when you tap the one you are focused
+      // on; any other node focuses (and expands) it.
+      if (node.kind === 'digest') {
+        onOpen(node.digest);
+        return;
+      }
       if (node.id === focusId && expanded.has(node.id)) {
-        if (node.kind === 'digest' && node.children.length === 0) {
-          onOpen(node.digest);
-          return;
-        }
-        setExpanded(prev => withoutSubtree(prev, node.id));
-        setFocusId(parentIdOf(node.id));
+        setExpanded(prev => without(prev, node.id));
+        setFocusId(ROOT);
         return;
       }
       setFocusId(node.id);
       setExpanded(prev => (prev.has(node.id) ? prev : new Set(prev).add(node.id)));
-      if (node.kind === 'digest' && related[node.digest.id] === undefined) {
-        const found = await engine.related(node.digest);
-        setRelated(prev => ({...prev, [node.digest.id]: found}));
-      }
     },
-    [focusId, expanded, related, onOpen],
+    [focusId, expanded, onOpen],
   );
 
   const model = useMemo(
-    () => buildModel(themes, expanded, related, focusId),
-    [themes, expanded, related, focusId],
+    () => buildModel(themes, expanded, focusId),
+    [themes, expanded, focusId],
   );
   const {positions, width, height} = layoutTree(model.sized);
   const zoom = useZoom(viewport, positions, model, width, height);
@@ -166,10 +161,9 @@ type Model = {
 function buildModel(
   themes: Cluster[],
   expanded: Set<string>,
-  related: Record<string, Neighbour[]>,
   focusId: string,
 ): Model {
-  const root = buildStructure(themes, expanded, related);
+  const root = buildStructure(themes, expanded);
 
   const nodes: TNode[] = [];
   const parentOf: Record<string, string> = {};
@@ -202,20 +196,14 @@ function buildModel(
   return {sized, nodes, boxes, edges, focusRegion};
 }
 
-function buildStructure(
-  themes: Cluster[],
-  expanded: Set<string>,
-  related: Record<string, Neighbour[]>,
-): TNode {
-  const digestNode = (id: string, digest: Digest, depth: number): TNode => {
-    const grow = expanded.has(id) && depth < MAX_DEPTH;
-    const children = grow
-      ? (related[digest.id] ?? [])
-          .slice(0, RELATED)
-          .map(n => digestNode(`${id}/d${n.digest.id}`, n.digest, depth + 1))
-      : [];
-    return {id, kind: 'digest', label: leadLine(digest.text, LEAF_LEAD), digest, children};
-  };
+function buildStructure(themes: Cluster[], expanded: Set<string>): TNode {
+  const digestNode = (theme: string, digest: Digest): TNode => ({
+    id: `${theme}/d${digest.id}`,
+    kind: 'digest',
+    label: leadLine(digest.text, LEAF_LEAD),
+    digest,
+    children: [],
+  });
   return {
     id: ROOT,
     kind: 'root',
@@ -223,7 +211,7 @@ function buildStructure(
     children: themes.map((theme, index) => {
       const id = `t${index}`;
       const children = expanded.has(id)
-        ? theme.members.map(member => digestNode(`${id}/d${member.id}`, member, 2))
+        ? theme.members.map(member => digestNode(id, member))
         : [];
       const label = `${theme.label || 'Theme'} (${theme.members.length})`;
       return {id, kind: 'theme', label, themeIndex: index, children};
@@ -231,13 +219,10 @@ function buildStructure(
   };
 }
 
-function withoutSubtree(expanded: Set<string>, id: string): Set<string> {
-  return new Set([...expanded].filter(x => x !== id && !x.startsWith(`${id}/`)));
-}
-
-function parentIdOf(id: string): string {
-  const slash = id.lastIndexOf('/');
-  return slash === -1 ? ROOT : id.slice(0, slash);
+// Themes are the only expandable nodes, so collapsing one just drops it; focus
+// returns to the root.
+function without(expanded: Set<string>, id: string): Set<string> {
+  return new Set([...expanded].filter(x => x !== id));
 }
 
 function ancestorsOf(focusId: string, parentOf: Record<string, string>): Set<string> {
