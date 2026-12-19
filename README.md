@@ -88,18 +88,6 @@ The heavy work runs in a native Kotlin engine, off the UI thread, so it stays
 fast on a large collection. React Native handles only the screens. See
 [`docs/adr`](docs/adr) for the decisions behind this.
 
-## Status
-
-All three milestones have shipped, and the first full version, **v1.0.0**, is out:
-
-- **v0.1 Digest Explorer**: import, browse, search, export.
-- **v0.2 Connected Digests**: related digests, near-duplicates, theme clusters, and
-  confirm or dismiss links.
-- **v0.3 Knowledge Map**: the cluster-first graph, with tree, graph and timeline views.
-
-See the [releases](https://github.com/j-raghavan/sn-superdigest/releases) and
-`docs/adr/` for the design decisions behind each.
-
 ## Building from source
 
 ```sh
