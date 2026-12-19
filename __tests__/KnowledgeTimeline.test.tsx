@@ -2,7 +2,7 @@ jest.mock('../src/native/engine', () => ({engine: {}}));
 
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
-import KnowledgeTimeline from '../src/ui/KnowledgeTimeline';
+import KnowledgeTimeline, {axisTicks} from '../src/ui/KnowledgeTimeline';
 import {makeDigest, textOf} from './helpers/render';
 import type {Theme} from '../src/native/engine';
 
@@ -89,4 +89,55 @@ test('themes with no members are skipped, and an empty chart says so', async () 
 test('an unlabelled theme falls back to a generic name', async () => {
   const renderer = await render([theme('', [year(2023)])]);
   expect(textOf(renderer.toJSON())).toContain('Theme');
+});
+
+test('each capture is charted as its own dot', async () => {
+  const renderer = await render([
+    theme('bursts', [year(2022), year(2023), year(2024)]),
+  ]);
+  for (let i = 0; i < 3; i++) {
+    expect(
+      renderer.root.findAllByProps({testID: `superdigest-timeline-0-dot-${i}`}),
+    ).not.toHaveLength(0);
+  }
+});
+
+test('a collection whose span starts mid-month still charts', async () => {
+  const renderer = await render([
+    theme('mid', [new Date(2024, 2, 15).getTime(), new Date(2024, 5, 20).getTime()]),
+  ]);
+  // The first axis tick sits at the start of March, before the first capture,
+  // and the chart renders without pushing it off the track.
+  expect(textOf(renderer.toJSON())).toContain('Mar 2024');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-timeline-0-dot-0'}),
+  ).not.toHaveLength(0);
+});
+
+describe('axisTicks', () => {
+  const at = (y: number, m: number) => new Date(y, m, 1).getTime();
+
+  test('marks years across a multi-year span', () => {
+    const ticks = axisTicks(at(2020, 5), at(2025, 5));
+    const labels = ticks.map(t => t.label);
+    expect(labels).toContain('2020');
+    expect(labels).toContain('2025');
+    expect(labels.every(l => /^\d{4}$/.test(l))).toBe(true);
+  });
+
+  test('marks months across a short span', () => {
+    const labels = axisTicks(at(2024, 0), at(2024, 4)).map(t => t.label);
+    expect(labels).toEqual([
+      'Jan 2024',
+      'Feb 2024',
+      'Mar 2024',
+      'Apr 2024',
+      'May 2024',
+    ]);
+  });
+
+  test('falls back to a wide step for a very long span', () => {
+    const labels = axisTicks(at(1900, 0), at(2000, 0)).map(t => t.label);
+    expect(labels).toEqual(['1900', '1920', '1940', '1960', '1980', '2000']);
+  });
 });

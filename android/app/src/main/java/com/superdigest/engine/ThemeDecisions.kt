@@ -98,22 +98,39 @@ class ThemeDecisions {
         return Json.encodeToString(JsonObject.serializer(), obj)
     }
 
-    fun load(serialized: String) {
-        val obj = Json.parseToJsonElement(serialized).jsonObject
+    /**
+     * Replaces the choices with those in [serialized] and returns true. When the
+     * text is not the JSON this writes (a file truncated by a mid-write power loss,
+     * say), it leaves the choices empty and returns false instead of throwing, so a
+     * corrupt file degrades to "no choices" and the caller can discard it rather
+     * than the plugin failing to start.
+     */
+    fun load(serialized: String): Boolean {
+        clearAll()
+        return try {
+            val obj = Json.parseToJsonElement(serialized).jsonObject
+            obj["names"]?.let { element ->
+                element.jsonObject.forEach { (key, value) -> names[key] = value.jsonPrimitive.content }
+            }
+            obj["pinned"]?.let { element ->
+                element.jsonArray.forEach { pinned.add(it.jsonPrimitive.content) }
+            }
+            obj["merges"]?.let { element ->
+                element.jsonArray.forEach { group ->
+                    merges.add(group.jsonArray.map { it.jsonPrimitive.content }.toMutableSet())
+                }
+            }
+            true
+        } catch (ignored: IllegalArgumentException) {
+            clearAll()
+            false
+        }
+    }
+
+    private fun clearAll() {
         names.clear()
         pinned.clear()
         merges.clear()
-        obj["names"]?.let { element ->
-            element.jsonObject.forEach { (key, value) -> names[key] = value.jsonPrimitive.content }
-        }
-        obj["pinned"]?.let { element ->
-            element.jsonArray.forEach { pinned.add(it.jsonPrimitive.content) }
-        }
-        obj["merges"]?.let { element ->
-            element.jsonArray.forEach { group ->
-                merges.add(group.jsonArray.map { it.jsonPrimitive.content }.toMutableSet())
-            }
-        }
     }
 }
 

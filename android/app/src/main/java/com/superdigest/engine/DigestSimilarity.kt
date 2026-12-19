@@ -1,5 +1,6 @@
 package com.superdigest.engine
 
+import java.util.IdentityHashMap
 import kotlin.math.ln
 import kotlin.math.sqrt
 
@@ -23,12 +24,64 @@ data class Neighbour(
  * ranks a digest's nearest neighbours. Pure Kotlin, unit-tested on the JVM, it
  * is the base for Related Digests, near-duplicate detection and clustering
  * (see docs/adr/0004-pure-kotlin-index.md).
+ *
+ * Small, cohesive methods for building the model (vectors, norms, identity and
+ * inverted indices) and querying it (cosine, candidates, shared terms, lookups),
+ * so its function count is by design.
  */
+@Suppress("TooManyFunctions")
 class DigestSimilarity(
     private val digests: List<Digest>,
 ) {
     private val vectors: List<Map<String, Double>> = buildVectors()
     private val norms: List<Double> = vectors.map { vector -> sqrt(vector.values.sumOf { it * it }) }
+
+    // A digest's index by object identity (falling back to its id), so resolving a
+    // digest to its position is O(1) rather than a linear scan on every lookup;
+    // that linear scan, multiplied across the clusterer's pairwise use, was the
+    // cube in the old cost.
+    private val indexByIdentity: Map<Digest, Int> = buildIdentityIndex()
+
+    // term -> the indices of the digests whose vector holds it. Two digests can
+    // only have a non-zero cosine when they share a term, so this inverted index
+    // yields a digest's every possible neighbour without scanning the whole set,
+    // which is what lets clustering stay near-linear instead of O(n^2).
+    private val postings: Map<String, List<Int>> = buildPostings()
+
+    private fun buildIdentityIndex(): Map<Digest, Int> {
+        val map = IdentityHashMap<Digest, Int>(digests.size)
+        digests.forEachIndexed { index, digest -> map.putIfAbsent(digest, index) }
+        return map
+    }
+
+    private fun buildPostings(): Map<String, List<Int>> {
+        val postings = HashMap<String, MutableList<Int>>()
+        vectors.forEachIndexed { index, vector ->
+            for (term in vector.keys) {
+                postings.getOrPut(term) { mutableListOf() }.add(index)
+            }
+        }
+        return postings
+    }
+
+    /** The indices that share at least one term with [index] (its only possible non-zero peers), excluding it. */
+    internal fun candidateIndices(index: Int): Set<Int> {
+        val candidates = LinkedHashSet<Int>()
+        for (term in vectors[index].keys) {
+            // Every term in a digest's vector was added to the postings, so this is
+            // always present; getValue keeps that an invariant rather than a branch.
+            for (other in postings.getValue(term)) {
+                if (other != index) candidates.add(other)
+            }
+        }
+        return candidates
+    }
+
+    /** The cosine similarity between the digests at positions [a] and [b]. */
+    internal fun cosineAt(
+        a: Int,
+        b: Int,
+    ): Double = cosine(a, b)
 
     private fun buildVectors(): List<Map<String, Double>> {
         val totalDocs = digests.size.toDouble()
@@ -61,11 +114,14 @@ class DigestSimilarity(
     ): List<Neighbour> {
         val target = positionOf(digest)
         if (target < 0 || norms[target] == 0.0) return emptyList()
-        return digests.indices
+        // Only the candidates share a term with the target, so each scores strictly
+        // above zero (a shared term gives a positive dot product), which is why no
+        // ">0" filter is needed here. Sorting them by index keeps the tie order the
+        // old full scan produced, so the ranking is unchanged, only cheaper.
+        return candidateIndices(target)
+            .sorted()
             .asSequence()
-            .filter { it != target }
             .map { Neighbour(digests[it], cosine(target, it), sharedTerms(target, it)) }
-            .filter { it.similarity > 0.0 }
             .sortedByDescending { it.similarity }
             .take(limit)
             .toList()
@@ -97,10 +153,7 @@ class DigestSimilarity(
         return if (position < 0) emptyMap() else vectors[position]
     }
 
-    private fun positionOf(digest: Digest): Int {
-        val byIdentity = digests.indexOfFirst { it === digest }
-        return if (byIdentity >= 0) byIdentity else digests.indexOfFirst { it.id == digest.id }
-    }
+    private fun positionOf(digest: Digest): Int = indexByIdentity[digest] ?: digests.indexOfFirst { it.id == digest.id }
 
     private fun cosine(
         a: Int,

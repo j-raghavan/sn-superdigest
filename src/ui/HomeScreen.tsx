@@ -413,7 +413,10 @@ export default function HomeScreen(): React.JSX.Element {
               {mapMode === 'tree' ? (
                 <KnowledgeTree themes={themes.slice(0, MAP_CAP)} onOpen={setDetail} />
               ) : mapMode === 'graph' ? (
-                <KnowledgeGraph onOpenTheme={index => onSelectTab(`theme-${index}`)} />
+                <KnowledgeGraph
+                  themes={themes}
+                  onOpenTheme={index => onSelectTab(`theme-${index}`)}
+                />
               ) : (
                 <KnowledgeTimeline
                   themes={themes}
@@ -562,7 +565,7 @@ function Page({
         </Text>
         <Pressable testID="superdigest-columns" onPress={onToggleColumns}>
           <Text style={styles.pageToggle}>
-            {columns === 2 ? 'One column' : 'Two columns'}
+            {columns === 2 ? 'Switch to one column' : 'Switch to two columns'}
           </Text>
         </Pressable>
         <Text style={styles.pageCount}>{countLabel(total, 'digest')}</Text>

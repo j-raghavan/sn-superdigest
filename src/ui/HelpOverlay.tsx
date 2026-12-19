@@ -85,14 +85,24 @@ export default function HelpOverlay({
           <Text style={styles.progress} testID="superdigest-help-progress">
             {step + 1} / {SLIDES.length}
           </Text>
-          <Pressable
-            testID={step === last ? 'superdigest-help-done' : 'superdigest-help-next'}
-            onPress={onNext}
-            style={styles.primary}>
-            <Text style={styles.primaryText}>
-              {step === last ? 'Got it' : 'Next'}
-            </Text>
-          </Pressable>
+          <View style={styles.rightControls}>
+            {step === last ? null : (
+              <Pressable
+                testID="superdigest-help-skip"
+                onPress={onClose}
+                style={styles.ghost}>
+                <Text style={styles.ghostText}>Skip</Text>
+              </Pressable>
+            )}
+            <Pressable
+              testID={step === last ? 'superdigest-help-done' : 'superdigest-help-next'}
+              onPress={onNext}
+              style={styles.primary}>
+              <Text style={styles.primaryText}>
+                {step === last ? 'Got it' : 'Next'}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </View>
     </View>
@@ -123,6 +133,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   progress: {fontSize: 18, color: COLORS.muted},
+  rightControls: {flexDirection: 'row', alignItems: 'center'},
   ghost: {paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md},
   ghostText: {fontSize: 18, color: COLORS.ink, fontWeight: '600'},
   ghostTextOff: {fontSize: 18, color: COLORS.hair, fontWeight: '600'},

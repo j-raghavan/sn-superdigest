@@ -48,6 +48,20 @@ class DigestClustererTest {
     }
 
     @Test
+    fun aThresholdAboveEverySimilarityLeavesEachDigestItsOwnTheme() {
+        val digests =
+            listOf(
+                digest("1", "deep work focus concentration"),
+                digest("2", "deep work focus attention"),
+                digest("3", "gardening tomatoes soil spring"),
+            )
+        // Cosine never exceeds 1, so a floor above it filters every edge: no pair
+        // clears the bar to join, so each digest stays its own theme.
+        val clusters = DigestClusterer(digests, DigestSimilarity(digests), edgeThreshold = 2.0).cluster()
+        assertEquals(digests.size, clusters.size)
+    }
+
+    @Test
     fun aLongSummaryIsTruncated() {
         val long = "alpha ".repeat(60).trim()
         val clusters = clusterer(listOf(digest("1", long), digest("2", long))).cluster()

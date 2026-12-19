@@ -99,3 +99,18 @@ test('tapping the scrim closes it from any step', async () => {
   await tap(renderer, 'superdigest-help-scrim');
   expect(mockClose).toHaveBeenCalled();
 });
+
+test('Skip closes the tour and is hidden on the last step', async () => {
+  const renderer = await render();
+  // Skip is offered on the early steps and dismisses the whole tour.
+  expect(has(renderer, 'superdigest-help-skip')).toBe(true);
+  await tap(renderer, 'superdigest-help-skip');
+  expect(mockClose).toHaveBeenCalled();
+
+  // On the last step there is nothing left to skip, so only Got it remains.
+  for (let i = 0; i < 8; i++) {
+    await tap(renderer, 'superdigest-help-next');
+  }
+  expect(progress(renderer)).toBe('9 / 9');
+  expect(has(renderer, 'superdigest-help-skip')).toBe(false);
+});

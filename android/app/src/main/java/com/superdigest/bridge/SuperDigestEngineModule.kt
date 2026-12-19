@@ -31,14 +31,28 @@ class SuperDigestEngineModule(
     private val engine = DigestEngine()
 
     init {
-        val links = File(reactApplicationContext.filesDir, LINKS_FILE)
-        if (links.exists()) {
-            engine.links.load(links.readText())
-        }
-        val themes = File(reactApplicationContext.filesDir, THEMES_FILE)
-        if (themes.exists()) {
-            engine.themeChoices.load(themes.readText())
-        }
+        restore(File(reactApplicationContext.filesDir, LINKS_FILE)) { engine.links.load(it) }
+        restore(File(reactApplicationContext.filesDir, THEMES_FILE)) { engine.themeChoices.load(it) }
+    }
+
+    /**
+     * Loads a persisted decisions file, deleting it when it cannot be read or
+     * parsed (a write cut short by a power loss, say) so a corrupt file degrades to
+     * "no decisions" and self-heals on the next write, rather than failing the
+     * module's construction and taking the whole plugin down with it.
+     */
+    private fun restore(
+        file: File,
+        load: (String) -> Boolean,
+    ) {
+        if (!file.exists()) return
+        val ok =
+            try {
+                load(file.readText())
+            } catch (ignored: IOException) {
+                false
+            }
+        if (!ok) file.delete()
     }
 
     override fun getName(): String = NAME

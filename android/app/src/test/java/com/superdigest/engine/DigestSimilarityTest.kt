@@ -79,6 +79,14 @@ class DigestSimilarityTest {
     }
 
     @Test
+    fun similarityIsZeroWhenEitherDigestIsUnknown() {
+        val stranger = digest("99", "zzz")
+        // Second unknown, then first unknown: both guard arms return zero.
+        assertEquals(0.0, similarity.similarity(corpus[0], stranger), 1e-9)
+        assertEquals(0.0, similarity.similarity(stranger, corpus[0]), 1e-9)
+    }
+
+    @Test
     fun aDigestWithNoTokensHasNoNeighboursAndZeroSimilarity() {
         val withEmpty = listOf(digest("empty", ""), digest("full", "alpha beta"))
         val model = DigestSimilarity(withEmpty)

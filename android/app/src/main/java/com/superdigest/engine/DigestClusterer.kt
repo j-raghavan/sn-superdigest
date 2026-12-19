@@ -55,10 +55,14 @@ class DigestClusterer(
         return graph
     }
 
+    // Only digests sharing a term with [node] can score above zero, and the floor
+    // is never negative, so comparing [node] with just its candidates (not the
+    // whole collection) yields the same edges without the O(n^2) scan. The
+    // explicit tie-break on target keeps the result independent of candidate order.
     private fun nearestNeighbours(node: Int): List<Edge> =
-        digests.indices
-            .filter { it != node }
-            .map { other -> Edge(other, similarity.similarity(digests[node], digests[other])) }
+        similarity
+            .candidateIndices(node)
+            .map { other -> Edge(other, similarity.cosineAt(node, other)) }
             .filter { it.weight > edgeThreshold }
             .sortedWith(compareByDescending<Edge> { it.weight }.thenBy { it.target })
             .take(NEIGHBOURS)

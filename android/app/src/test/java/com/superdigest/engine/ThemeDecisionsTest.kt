@@ -117,4 +117,31 @@ class ThemeDecisionsTest {
         assertFalse(decisions.isPinned("x"))
         assertNull(decisions.groupOf("x"))
     }
+
+    @Test
+    fun loadReportsSuccessForTheJsonItWrites() {
+        val original = ThemeDecisions()
+        original.rename("a", "Alpha")
+        assertTrue(ThemeDecisions().load(original.toJson()))
+    }
+
+    @Test
+    fun aCorruptFileLeavesNoChoicesRatherThanThrowing() {
+        val decisions = ThemeDecisions()
+        decisions.rename("a", "Alpha")
+        decisions.pin("b", true)
+        // A write cut short by a power loss leaves a truncated, unparseable file.
+        assertFalse(decisions.load("""{"names":{"a":"Al"""))
+        assertNull(decisions.nameOf("a"))
+        assertFalse(decisions.isPinned("b"))
+    }
+
+    @Test
+    fun aWrongShapeLeavesNoChoices() {
+        val decisions = ThemeDecisions()
+        decisions.pin("b", true)
+        // Parseable JSON, wrong shape: pinned is a string, not an array.
+        assertFalse(decisions.load("""{"pinned":"nope"}"""))
+        assertFalse(decisions.isPinned("b"))
+    }
 }
