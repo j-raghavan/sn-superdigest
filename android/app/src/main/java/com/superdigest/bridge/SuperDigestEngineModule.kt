@@ -202,6 +202,23 @@ class SuperDigestEngineModule(
     }
 
     /**
+     * Confirms the link between [a] and [b] and gives it a semantic [type]
+     * ("Supports", "Contrasts with" and the like; a blank type clears it),
+     * persists the decisions, and resolves.
+     */
+    @ReactMethod
+    fun setLinkType(
+        a: String,
+        b: String,
+        type: String,
+        promise: Promise,
+    ) {
+        engine.links.setType(a, b, type)
+        File(reactApplicationContext.filesDir, LINKS_FILE).writeText(engine.links.toJson())
+        promise.resolve(null)
+    }
+
+    /**
      * Writes the current digests to a portable file the user owns, Markdown when
      * [asMarkdown] (for Obsidian, Logseq and the like) and JSON otherwise, in the
      * plugin's external files directory (no permission needed, visible to a file

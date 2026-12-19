@@ -1,12 +1,22 @@
 const mockRelated = jest.fn();
 const mockApprove = jest.fn();
 const mockReject = jest.fn();
+const mockSetType = jest.fn();
 
 jest.mock('../src/native/engine', () => ({
+  CONNECTION_TYPES: [
+    'Related to',
+    'Supports',
+    'Contrasts with',
+    'Extends',
+    'Example of',
+  ],
   engine: {
     related: (digest: unknown) => mockRelated(digest),
     approveLink: (a: string, b: string) => mockApprove(a, b),
     rejectLink: (a: string, b: string) => mockReject(a, b),
+    setLinkType: (a: string, b: string, type: string) =>
+      mockSetType(a, b, type),
   },
 }));
 
@@ -20,6 +30,7 @@ beforeEach(() => {
   mockRelated.mockReset();
   mockApprove.mockReset().mockResolvedValue(undefined);
   mockReject.mockReset().mockResolvedValue(undefined);
+  mockSetType.mockReset().mockResolvedValue(undefined);
 });
 
 const base = makeDigest({id: 'base', text: 'deep work', documentName: 'Book', type: 'DOCUMENT'});
@@ -193,4 +204,43 @@ test('a confirmed neighbour shows the confirmed marker, not a confirm button', a
   const renderer = await render();
   expect(textOf(renderer.toJSON())).toContain('Confirmed');
   expect(renderer.root.findAllByProps({testID: 'superdigest-approve-n1'})).toHaveLength(0);
+});
+
+test('a confirmed neighbour offers connection types, and choosing one assigns it', async () => {
+  const confirmed: Neighbour = {
+    digest: makeDigest({id: 'n1', text: 'deep focus'}),
+    similarity: 0.8,
+    sharedTerms: ['deep'],
+    approved: true,
+  };
+  mockRelated.mockResolvedValueOnce([confirmed]);
+  mockRelated.mockResolvedValueOnce([{...confirmed, connectionType: 'Supports'}]);
+
+  const renderer = await render();
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-type-n1-Supports'})
+      .props.onPress();
+  });
+
+  expect(mockSetType).toHaveBeenCalledWith('base', 'n1', 'Supports');
+  // After the refresh the chip still renders (now as the active type).
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-type-n1-Supports'}),
+  ).not.toHaveLength(0);
+});
+
+test('an unconfirmed neighbour shows no connection types', async () => {
+  mockRelated.mockResolvedValue([
+    {
+      digest: makeDigest({id: 'n1', text: 'deep focus'}),
+      similarity: 0.8,
+      sharedTerms: ['deep'],
+      approved: false,
+    },
+  ]);
+  const renderer = await render();
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-types-n1'}),
+  ).toHaveLength(0);
 });

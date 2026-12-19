@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {Digest, Neighbour, engine} from '../native/engine';
+import {CONNECTION_TYPES, Digest, Neighbour, engine} from '../native/engine';
 import {groupRelated, relationReasons, sourceLabel} from '../domain/relations';
 import {COLORS, RADIUS, SPACE} from './theme';
 
@@ -54,6 +54,14 @@ export default function RelatedPanel({
     [digest, refresh],
   );
 
+  const onSetType = useCallback(
+    async (id: string, type: string) => {
+      await engine.setLinkType(digest.id, id, type);
+      await refresh();
+    },
+    [digest, refresh],
+  );
+
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -71,6 +79,7 @@ export default function RelatedPanel({
         onJump={onJump}
         onApprove={onApprove}
         onReject={onReject}
+        onSetType={onSetType}
       />
     </View>
   );
@@ -83,6 +92,7 @@ function Body({
   onJump,
   onApprove,
   onReject,
+  onSetType,
 }: {
   digest: Digest;
   loading: boolean;
@@ -90,6 +100,7 @@ function Body({
   onJump: (digest: Digest) => void;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
+  onSetType: (id: string, type: string) => void;
 }): React.JSX.Element {
   if (loading) {
     return (
@@ -119,6 +130,7 @@ function Body({
                 onJump={onJump}
                 onApprove={onApprove}
                 onReject={onReject}
+                onSetType={onSetType}
               />
             ))}
           </View>
@@ -134,12 +146,14 @@ function NeighbourRow({
   onJump,
   onApprove,
   onReject,
+  onSetType,
 }: {
   base: Digest;
   neighbour: Neighbour;
   onJump: (digest: Digest) => void;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
+  onSetType: (id: string, type: string) => void;
 }): React.JSX.Element {
   const reasons = relationReasons(base, neighbour);
   const id = neighbour.digest.id;
@@ -174,6 +188,24 @@ function NeighbourRow({
           <Text style={styles.decisionText}>Dismiss</Text>
         </Pressable>
       </View>
+      {neighbour.approved ? (
+        <View style={styles.types} testID={`superdigest-types-${id}`}>
+          {CONNECTION_TYPES.map(type => {
+            const active = neighbour.connectionType === type;
+            return (
+              <Pressable
+                key={type}
+                testID={`superdigest-type-${id}-${type}`}
+                style={active ? styles.typeOn : styles.typeOff}
+                onPress={() => onSetType(id, type)}>
+                <Text style={active ? styles.typeOnText : styles.typeOffText}>
+                  {type}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -234,4 +266,26 @@ const styles = StyleSheet.create({
     marginRight: SPACE.lg,
     alignSelf: 'center',
   },
+  types: {flexDirection: 'row', flexWrap: 'wrap', marginTop: SPACE.md},
+  typeOn: {
+    borderWidth: 1,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.ink,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.xs,
+    marginRight: SPACE.sm,
+    marginBottom: SPACE.sm,
+  },
+  typeOff: {
+    borderWidth: 1,
+    borderColor: COLORS.hair,
+    borderRadius: RADIUS,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.xs,
+    marginRight: SPACE.sm,
+    marginBottom: SPACE.sm,
+  },
+  typeOnText: {fontSize: 14, color: COLORS.paper, fontWeight: '600'},
+  typeOffText: {fontSize: 14, color: COLORS.ink},
 });

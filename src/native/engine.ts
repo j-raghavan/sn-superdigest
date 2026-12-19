@@ -37,7 +37,19 @@ export type Neighbour = {
   similarity: number;
   sharedTerms: string[];
   approved: boolean;
+  // The semantic type the user gave a confirmed link, if any ("Supports", ...).
+  connectionType?: string;
 };
+
+// The semantic types a user can give a confirmed link, from the review. The
+// first is the default a generic suggestion carries until the user refines it.
+export const CONNECTION_TYPES = [
+  'Related to',
+  'Supports',
+  'Contrasts with',
+  'Extends',
+  'Example of',
+] as const;
 
 // A theme: related digests, keyword labels, and a short representative summary.
 export type Cluster = {
@@ -99,6 +111,7 @@ type SuperDigestEngineNative = {
   themes(): Promise<Theme[]>;
   themeGraph(): Promise<ThemeGraph>;
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
+  setLinkType(a: string, b: string, type: string): Promise<void>;
   renameTheme(signature: string, name: string): Promise<void>;
   pinTheme(signature: string, pin: boolean): Promise<void>;
   mergeThemes(a: string, b: string): Promise<void>;
@@ -150,6 +163,9 @@ export const engine = {
   // Dismiss a suggested link, so it is never suggested again.
   rejectLink: (a: string, b: string): Promise<void> =>
     native.decideLink(a, b, false),
+  // Confirm a link and give it a semantic type (a blank type clears it).
+  setLinkType: (a: string, b: string, type: string): Promise<void> =>
+    native.setLinkType(a, b, type),
   // Write the digests to a portable file the user owns (Markdown or JSON);
   // resolves the file's path on the device.
   exportDigests: (asMarkdown: boolean): Promise<string> =>

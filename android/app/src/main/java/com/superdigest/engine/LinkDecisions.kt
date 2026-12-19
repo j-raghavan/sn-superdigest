@@ -7,19 +7,26 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 /**
  * The user's decisions about suggested links between digests: pairs they
- * confirmed and pairs they dismissed. Links are undirected, so (a, b) and
- * (b, a) are the same decision. Approving clears a prior rejection and the
- * reverse, so the last word wins. Pure Kotlin; it serializes to JSON so the
- * device can persist it, and loads back the same way. The decisions shape
- * future suggestions through [DigestEngine.related].
+ * confirmed, pairs they dismissed, and the semantic type they gave a confirmed
+ * link ("Supports", "Contrasts with" and the like). Links are undirected, so
+ * (a, b) and (b, a) are the same decision. Approving clears a prior rejection and
+ * the reverse, so the last word wins; dismissing also forgets the type. Pure
+ * Kotlin; it serializes to JSON so the device can persist it, and loads back the
+ * same way. The decisions shape future suggestions through [DigestEngine.related].
+ *
+ * A small method per decision and its lookups, so its function count is by design.
  */
+@Suppress("TooManyFunctions")
 class LinkDecisions {
     private val approved = HashSet<String>()
     private val rejected = HashSet<String>()
+    private val types = HashMap<String, String>()
 
     fun approve(
         a: String,
@@ -36,8 +43,27 @@ class LinkDecisions {
     ) {
         val k = key(a, b)
         approved.remove(k)
+        types.remove(k)
         rejected.add(k)
     }
+
+    /** Confirm the link between [a] and [b] and give it a semantic [type] (blank clears the type). */
+    fun setType(
+        a: String,
+        b: String,
+        type: String,
+    ) {
+        val k = key(a, b)
+        rejected.remove(k)
+        approved.add(k)
+        if (type.isBlank()) types.remove(k) else types[k] = type.trim()
+    }
+
+    /** The semantic type the user gave the link between [a] and [b], or null. */
+    fun typeOf(
+        a: String,
+        b: String,
+    ): String? = types[key(a, b)]
 
     fun approvedPartnersOf(id: String): Set<String> = partnersOf(approved, id)
 
@@ -48,6 +74,7 @@ class LinkDecisions {
             buildJsonObject {
                 putJsonArray("approved") { approved.sorted().forEach { add(it) } }
                 putJsonArray("rejected") { rejected.sorted().forEach { add(it) } }
+                putJsonObject("types") { types.toSortedMap().forEach { (k, value) -> put(k, value) } }
             }
         return Json.encodeToString(JsonObject.serializer(), obj)
     }
@@ -56,8 +83,12 @@ class LinkDecisions {
         val obj = Json.parseToJsonElement(serialized).jsonObject
         approved.clear()
         rejected.clear()
-        obj["approved"]?.jsonArray?.forEach { approved.add(it.jsonPrimitive.content) }
-        obj["rejected"]?.jsonArray?.forEach { rejected.add(it.jsonPrimitive.content) }
+        types.clear()
+        obj["approved"]?.let { element -> element.jsonArray.forEach { approved.add(it.jsonPrimitive.content) } }
+        obj["rejected"]?.let { element -> element.jsonArray.forEach { rejected.add(it.jsonPrimitive.content) } }
+        obj["types"]?.let { element ->
+            element.jsonObject.forEach { (k, value) -> types[k] = value.jsonPrimitive.content }
+        }
     }
 
     private fun partnersOf(

@@ -19,6 +19,8 @@ jest.mock('react-native', () => ({
       themeGraph: () => mockThemeGraph(),
       decideLink: (a: string, b: string, approve: boolean) =>
         mockDecideLink(a, b, approve),
+      setLinkType: (a: string, b: string, type: string) =>
+        mockSetLinkType(a, b, type),
       renameTheme: (signature: string, name: string) =>
         mockRenameTheme(signature, name),
       pinTheme: (signature: string, pin: boolean) => mockPinTheme(signature, pin),
@@ -33,6 +35,7 @@ const mockMap = jest.fn();
 const mockThemes = jest.fn();
 const mockThemeGraph = jest.fn();
 const mockDecideLink = jest.fn();
+const mockSetLinkType = jest.fn();
 const mockRenameTheme = jest.fn();
 const mockPinTheme = jest.fn();
 const mockMergeThemes = jest.fn();
@@ -70,6 +73,7 @@ beforeEach(() => {
     mockThemes,
     mockThemeGraph,
     mockDecideLink,
+    mockSetLinkType,
     mockRenameTheme,
     mockPinTheme,
     mockMergeThemes,
@@ -173,6 +177,12 @@ test('rejectLink decides the link as dismissed', async () => {
   mockDecideLink.mockResolvedValue(undefined);
   await engine.rejectLink('a', 'b');
   expect(mockDecideLink).toHaveBeenCalledWith('a', 'b', false);
+});
+
+test('setLinkType forwards the pair and the type', async () => {
+  mockSetLinkType.mockResolvedValue(undefined);
+  await engine.setLinkType('a', 'b', 'Supports');
+  expect(mockSetLinkType).toHaveBeenCalledWith('a', 'b', 'Supports');
 });
 
 test('exportDigests forwards the format and returns the file path', async () => {

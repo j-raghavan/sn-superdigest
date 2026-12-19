@@ -51,6 +51,7 @@ internal object EngineMarshal {
                         putDouble("similarity", neighbour.similarity)
                         putArray("sharedTerms", strings(neighbour.sharedTerms))
                         putBoolean("approved", neighbour.approved)
+                        neighbour.connectionType?.let { putString("connectionType", it) }
                     },
                 )
             }

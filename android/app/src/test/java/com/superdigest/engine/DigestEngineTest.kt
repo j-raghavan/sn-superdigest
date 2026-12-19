@@ -188,6 +188,21 @@ class DigestEngineTest {
     }
 
     @Test
+    fun relatedCarriesTheUsersConnectionType() {
+        val engine = DigestEngine()
+        engine.load(
+            listOf(
+                digest("1", "deep work focus concentration"),
+                digest("2", "deep work focus attention"),
+            ),
+        )
+        engine.links.setType("1", "2", "Supports")
+
+        val neighbour = engine.related(engine.all().first()).first { it.digest.id == "2" }
+        assertEquals("Supports", neighbour.connectionType)
+    }
+
+    @Test
     fun mergesAndUnmergesThemes() {
         val engine = DigestEngine()
         engine.importBackup(

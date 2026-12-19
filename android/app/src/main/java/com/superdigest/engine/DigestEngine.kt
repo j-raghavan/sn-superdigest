@@ -92,12 +92,14 @@ class DigestEngine {
                 .related(digest, limit)
                 .filter { it.digest.id !in rejected }
                 .map { if (it.digest.id in approvedPartners) it.copy(approved = true) else it }
+                .map { it.copy(connectionType = links.typeOf(digest.id, it.digest.id)) }
         val present = ranked.mapTo(HashSet()) { it.digest.id }
         val pinned =
             approvedPartners
                 .filter { it !in present }
                 .mapNotNull { id -> digests.firstOrNull { it.id == id } }
                 .mapNotNull { partner -> similarity.neighbourOf(digest, partner)?.copy(approved = true) }
+                .map { it.copy(connectionType = links.typeOf(digest.id, it.digest.id)) }
         return pinned + ranked
     }
 

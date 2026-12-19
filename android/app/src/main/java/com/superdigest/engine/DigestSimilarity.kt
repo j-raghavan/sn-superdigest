@@ -12,6 +12,7 @@ data class Neighbour(
     val similarity: Double,
     val sharedTerms: List<String>,
     val approved: Boolean = false,
+    val connectionType: String? = null,
 )
 
 /**
