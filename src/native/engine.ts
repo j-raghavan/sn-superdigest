@@ -55,6 +55,25 @@ export type MapNode = {
   radius: number;
 };
 
+// A theme in the knowledge graph, drawn around the central Collection node.
+export type ThemeGraphNode = {
+  label: string;
+  size: number;
+  keywords: string[];
+  summary: string;
+};
+
+// A cross-theme connection: a and b index into the graph's themes, weight is how
+// many digest links back it, confirmed is true when the user confirmed one.
+export type ThemeGraphLink = {
+  a: number;
+  b: number;
+  weight: number;
+  confirmed: boolean;
+};
+
+export type ThemeGraph = {themes: ThemeGraphNode[]; links: ThemeGraphLink[]};
+
 export type EngineStatus = {version: number; digestCount: number};
 
 export const DEFAULT_SEARCH_LIMIT = 50;
@@ -68,6 +87,7 @@ type SuperDigestEngineNative = {
   search(query: string, limit: number): Promise<SearchResult[]>;
   related(id: string, limit: number): Promise<Neighbour[]>;
   map(): Promise<MapNode[]>;
+  themeGraph(): Promise<ThemeGraph>;
   decideLink(a: string, b: string, approve: boolean): Promise<void>;
   export(asMarkdown: boolean): Promise<string>;
 };
@@ -92,6 +112,8 @@ export const engine = {
   ): Promise<Neighbour[]> => native.related(digest.id, limit),
   // The theme clusters placed on the knowledge map (static layout).
   map: (): Promise<MapNode[]> => native.map(),
+  // The knowledge graph: themes and the cross-theme connections between them.
+  themeGraph: (): Promise<ThemeGraph> => native.themeGraph(),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.
   approveLink: (a: string, b: string): Promise<void> =>
     native.decideLink(a, b, true),

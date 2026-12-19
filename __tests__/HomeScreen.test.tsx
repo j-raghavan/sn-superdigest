@@ -4,6 +4,7 @@ const mockImportBackup = jest.fn();
 const mockSearch = jest.fn();
 const mockRelated = jest.fn();
 const mockMap = jest.fn();
+const mockThemeGraph = jest.fn();
 const mockExport = jest.fn();
 const mockPickBackup = jest.fn();
 const mockOpenSource = jest.fn();
@@ -25,6 +26,7 @@ jest.mock('../src/native/engine', () => ({
     search: (query: string) => mockSearch(query),
     related: (digest: unknown) => mockRelated(digest),
     map: () => mockMap(),
+    themeGraph: () => mockThemeGraph(),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
   },
 }));
@@ -41,6 +43,7 @@ beforeEach(() => {
   mockSearch.mockReset();
   mockRelated.mockReset();
   mockMap.mockReset().mockResolvedValue([]);
+  mockThemeGraph.mockReset().mockResolvedValue({themes: [], links: []});
   mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
   mockPickBackup.mockReset();
   mockOpenSource.mockReset().mockResolvedValue(true);
@@ -344,6 +347,59 @@ test('a theme tab shows its digests, and the Map tab opens the knowledge map', a
     renderer.root.findByProps({testID: 'superdigest-tree-t0/d1'}).props.onPress();
   });
   expect(mockRelated).toHaveBeenCalled();
+});
+
+test('the map switches to the graph, and a graph theme opens that theme', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockMap.mockResolvedValue([
+    {
+      cluster: {
+        label: 'Focus',
+        keywords: ['focus'],
+        summary: 'deep work is valuable',
+        members: [makeDigest({id: '1', text: 'deep work is valuable'})],
+      },
+      x: 0.5,
+      y: 0.5,
+      radius: 0.1,
+    },
+  ]);
+  mockThemeGraph.mockResolvedValue({
+    themes: [{label: 'Focus', size: 1, keywords: ['focus'], summary: 'deep work is valuable'}],
+    links: [],
+  });
+
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-tab-map');
+  expect(textOf(renderer.toJSON())).toContain('Knowledge map');
+
+  // Switch to the graph mode.
+  await tap(renderer, 'superdigest-map-graph');
+  expect(textOf(renderer.toJSON())).toContain('Knowledge graph');
+
+  // Lay the graph surface out so its nodes render.
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-graph-surface'})
+      .props.onLayout({nativeEvent: {layout: {width: 800, height: 900}}});
+  });
+
+  // Switching back to the tree restores the tree view.
+  await tap(renderer, 'superdigest-map-tree');
+  expect(textOf(renderer.toJSON())).toContain('Knowledge map');
+
+  // Back to the graph, tapping a theme node navigates to that theme's tab.
+  await tap(renderer, 'superdigest-map-graph');
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-graph-surface'})
+      .props.onLayout({nativeEvent: {layout: {width: 800, height: 900}}});
+  });
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-graph-theme-0'}).props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
 });
 
 test('selecting the All tab returns to the grouped browse list', async () => {

@@ -16,6 +16,7 @@ import TabStrip, {Tab} from './TabStrip';
 import DigestCard from './DigestCard';
 import RelatedPanel from './RelatedPanel';
 import KnowledgeTree from './KnowledgeTree';
+import KnowledgeGraph from './KnowledgeGraph';
 import DigestDetail from './DigestDetail';
 import {COLORS, RADIUS, SPACE} from './theme';
 
@@ -39,6 +40,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [columns, setColumns] = useState<1 | 2>(2);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [mapMode, setMapMode] = useState<'tree' | 'graph'>('tree');
 
   const load = useCallback(async () => {
     const [all, nodes] = await Promise.all([engine.all(), engine.map()]);
@@ -202,7 +204,25 @@ export default function HomeScreen(): React.JSX.Element {
         <BinderRings />
         <View style={styles.page}>
           {selected === MAP ? (
-            <KnowledgeTree themes={themes} onOpen={setDetail} />
+            <View style={styles.mapArea}>
+              <View style={styles.mapModes}>
+                <Pressable testID="superdigest-map-tree" onPress={() => setMapMode('tree')}>
+                  <Text style={mapMode === 'tree' ? styles.mapModeOn : styles.mapModeOff}>
+                    Tree
+                  </Text>
+                </Pressable>
+                <Pressable testID="superdigest-map-graph" onPress={() => setMapMode('graph')}>
+                  <Text style={mapMode === 'graph' ? styles.mapModeOn : styles.mapModeOff}>
+                    Graph
+                  </Text>
+                </Pressable>
+              </View>
+              {mapMode === 'tree' ? (
+                <KnowledgeTree themes={themes} onOpen={setDetail} />
+              ) : (
+                <KnowledgeGraph onOpenTheme={index => onSelectTab(`theme-${index}`)} />
+              )}
+            </View>
           ) : (
             <Page
               digests={digests}
@@ -450,6 +470,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   list: {flex: 1},
+  mapArea: {flex: 1},
+  mapModes: {
+    flexDirection: 'row',
+    gap: SPACE.lg,
+    paddingHorizontal: SPACE.md,
+    paddingTop: SPACE.sm,
+  },
+  mapModeOn: {fontSize: 15, fontWeight: '700', color: COLORS.ink},
+  mapModeOff: {fontSize: 15, color: COLORS.muted},
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,6 +1,8 @@
 package com.superdigest.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -141,6 +143,48 @@ class DigestEngineTest {
         )
         val clusters = engine.clusters()
         assertEquals(2, clusters.size)
+    }
+
+    @Test
+    fun reusesTheClusteringAcrossCallsAndRebuildsAfterLoad() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"deep work focus concentration","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"deep work focus attention","sourcePath":"Note/b.note","creationTime":2}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        // The same digests and threshold reuse the memoized clustering.
+        assertSame(engine.clusters(), engine.clusters())
+        val before = engine.clusters()
+        // A new load invalidates the cache, so a fresh clustering is returned.
+        engine.load(engine.all())
+        assertNotSame(before, engine.clusters())
+    }
+
+    @Test
+    fun buildsAThemeGraphFromItsClusters() {
+        val engine = DigestEngine()
+        engine.importBackup(
+            snbak(
+                "knowledge.json" to
+                    """
+                    [
+                      {"content":"deep work focus concentration","sourcePath":"Note/a.note","creationTime":1},
+                      {"content":"deep work focus attention","sourcePath":"Note/b.note","creationTime":2},
+                      {"content":"gardening tomatoes soil spring","sourcePath":"Note/c.note","creationTime":3}
+                    ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8),
+            ),
+        )
+        val graph = engine.themeGraph()
+        assertEquals(2, graph.themes.size)
+        assertTrue(graph.themes.all { it.size >= 1 })
     }
 
     @Test

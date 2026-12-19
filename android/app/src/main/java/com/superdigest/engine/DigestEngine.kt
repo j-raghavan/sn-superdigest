@@ -10,12 +10,23 @@ package com.superdigest.engine
  * Digests are held in memory and indexed in a pure-Kotlin in-memory index
  * (docs/adr/0004); [importBackup] rebuilds the index and similarity model, and
  * [status], [all], [search] and [related] read from them.
+ *
+ * A facade with one small method per capability (status, import, search,
+ * related, clusters, map, graph, export), so its function count is by design.
  */
+@Suppress("TooManyFunctions")
 class DigestEngine {
     private val importer = BackupImporter()
     private var digests: List<Digest> = emptyList()
     private var index: DigestIndex = DigestIndex(emptyList())
     private var similarity: DigestSimilarity = DigestSimilarity(emptyList())
+
+    // Clustering is pure for a given digest set and threshold but costly (the
+    // dominant cost over similarity and the full-text index), and both the map
+    // and the theme graph build on it, so the result is memoized here and only
+    // recomputed when the digests change (via [load]) or the threshold differs.
+    private var clusterThreshold: Double? = null
+    private var clusterCache: List<Cluster> = emptyList()
 
     /** The user's confirmed and dismissed links; approve/reject and persist through this. */
     val links = LinkDecisions()
@@ -48,6 +59,8 @@ class DigestEngine {
         this.digests = digests
         index = DigestIndex(digests)
         similarity = DigestSimilarity(digests)
+        clusterThreshold = null
+        clusterCache = emptyList()
     }
 
     /** The digests currently held, in import order. */
@@ -89,12 +102,35 @@ class DigestEngine {
     fun duplicates(threshold: Double = NearDuplicateFinder.DEFAULT_THRESHOLD): List<DuplicateGroup> =
         NearDuplicateFinder(digests, similarity, threshold).groups()
 
-    /** The imported digests clustered into themes, each labelled by its top keywords. */
-    fun clusters(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> =
-        DigestClusterer(digests, similarity, edgeThreshold).cluster()
+    /**
+     * The imported digests clustered into themes, each labelled by its top
+     * keywords. Memoized: the map and the theme graph both call this, and the
+     * result is reused until the digests change or the threshold differs.
+     */
+    fun clusters(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> {
+        if (clusterThreshold != edgeThreshold) {
+            clusterCache = DigestClusterer(digests, similarity, edgeThreshold).cluster()
+            clusterThreshold = edgeThreshold
+        }
+        return clusterCache
+    }
 
     /** The theme clusters placed on the knowledge map as a static layout (biggest themes centred). */
     fun map(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<MapNode> = MapLayout.layout(clusters(edgeThreshold))
+
+    /**
+     * The knowledge graph: the themes (biggest first, capped at the map's node
+     * limit) and the cross-theme connections between them, for the "Collection at
+     * the centre" graph mode. Reuses the same clustering the map shows so the two
+     * modes agree on the themes.
+     */
+    fun themeGraph(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): ThemeGraph {
+        val themes =
+            clusters(edgeThreshold)
+                .sortedByDescending { it.members.size }
+                .take(MapLayout.MAX_NODES)
+        return ThemeGraphBuilder(themes, similarity, links).build()
+    }
 
     /**
      * The digests for the user to keep: readable Markdown grouped by source

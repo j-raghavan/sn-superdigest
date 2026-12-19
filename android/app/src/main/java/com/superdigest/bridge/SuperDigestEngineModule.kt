@@ -20,7 +20,11 @@ import java.io.IOException
  * (filesDir, no permission needed), reloaded when the module is created and
  * saved on every approve/reject, so confirmed and dismissed links survive a
  * restart.
+ *
+ * Exposes one @ReactMethod per engine call, so its function count mirrors the
+ * engine's surface rather than signalling an overloaded class.
  */
+@Suppress("TooManyFunctions")
 class SuperDigestEngineModule(
     reactContext: ReactApplicationContext,
 ) : ReactContextBaseJavaModule(reactContext) {
@@ -112,6 +116,12 @@ class SuperDigestEngineModule(
     @ReactMethod
     fun map(promise: Promise) {
         promise.resolve(EngineMarshal.nodes(engine.map()))
+    }
+
+    /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
+    @ReactMethod
+    fun themeGraph(promise: Promise) {
+        promise.resolve(EngineMarshal.themeGraph(engine.themeGraph()))
     }
 
     /**

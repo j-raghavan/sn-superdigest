@@ -10,6 +10,7 @@ import com.superdigest.engine.MapNode
 import com.superdigest.engine.Neighbour
 import com.superdigest.engine.Provenance
 import com.superdigest.engine.SearchResult
+import com.superdigest.engine.ThemeGraph
 
 /**
  * Turns the engine's results into the React Native bridge's WritableMap/Array
@@ -63,6 +64,40 @@ internal object EngineMarshal {
                     },
                 )
             }
+        }
+
+    fun themeGraph(graph: ThemeGraph): WritableMap =
+        Arguments.createMap().apply {
+            putArray(
+                "themes",
+                Arguments.createArray().apply {
+                    graph.themes.forEach { node ->
+                        pushMap(
+                            Arguments.createMap().apply {
+                                putString("label", node.label)
+                                putInt("size", node.size)
+                                putArray("keywords", strings(node.keywords))
+                                putString("summary", node.summary)
+                            },
+                        )
+                    }
+                },
+            )
+            putArray(
+                "links",
+                Arguments.createArray().apply {
+                    graph.links.forEach { link ->
+                        pushMap(
+                            Arguments.createMap().apply {
+                                putInt("a", link.a)
+                                putInt("b", link.b)
+                                putInt("weight", link.weight)
+                                putBoolean("confirmed", link.confirmed)
+                            },
+                        )
+                    }
+                },
+            )
         }
 
     private fun digest(digest: Digest): WritableMap =
