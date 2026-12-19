@@ -20,6 +20,7 @@ jest.mock('../src/native/engine', () => ({
     search: jest.fn().mockResolvedValue([]),
     helpSeen: jest.fn().mockResolvedValue(true),
     markHelpSeen: jest.fn().mockResolvedValue(undefined),
+    onProgress: jest.fn().mockReturnValue(() => {}),
   },
 }));
 

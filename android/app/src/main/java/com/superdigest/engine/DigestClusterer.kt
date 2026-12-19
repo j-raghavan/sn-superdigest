@@ -28,6 +28,7 @@ class DigestClusterer(
     private val digests: List<Digest>,
     private val similarity: DigestSimilarity,
     private val edgeThreshold: Double = DEFAULT_EDGE_THRESHOLD,
+    private val progress: ProgressListener? = null,
 ) {
     private data class Edge(
         val target: Int,
@@ -37,7 +38,11 @@ class DigestClusterer(
     fun cluster(): List<Cluster> {
         val neighbours = buildGraph()
         val labels = propagate(neighbours)
-        return groupByLabel(labels).map { members -> label(members) }
+        val groups = groupByLabel(labels)
+        return groups.mapIndexed { i, members ->
+            report(ProgressPhase.LABELING, i, groups.size)
+            label(members)
+        }
     }
 
     // A k-nearest-neighbour graph: every digest links to its few most similar
@@ -47,12 +52,28 @@ class DigestClusterer(
     private fun buildGraph(): List<MutableList<Edge>> {
         val graph = List(digests.size) { mutableListOf<Edge>() }
         for (i in digests.indices) {
+            report(ProgressPhase.CLUSTERING, i, digests.size)
             for (edge in nearestNeighbours(i)) {
                 graph[i].add(edge)
                 graph[edge.target].add(Edge(i, edge.weight))
             }
         }
         return graph
+    }
+
+    // Emit a progress update, but throttled: only on a chunk boundary or the last
+    // item, so a large collection sends about [PROGRESS_STEPS] updates per phase
+    // rather than one per digest, keeping the bridge from being flooded.
+    private fun report(
+        phase: ProgressPhase,
+        done: Int,
+        total: Int,
+    ) {
+        val listener = progress ?: return
+        val step = (total / PROGRESS_STEPS).coerceAtLeast(1)
+        if (done % step == 0 || done == total - 1) {
+            listener.onProgress(Progress(phase, done + 1, total))
+        }
     }
 
     // Only digests sharing a term with [node] can score above zero, and the floor
@@ -170,6 +191,7 @@ class DigestClusterer(
     companion object {
         const val DEFAULT_EDGE_THRESHOLD = 0.0
         private const val UNCLASSIFIED = "Unclassified"
+        private const val PROGRESS_STEPS = 50
         private const val NEIGHBOURS = 4
         private const val MAX_ITERATIONS = 10
         private const val MAX_KEYWORDS = 3
