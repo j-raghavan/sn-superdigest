@@ -284,7 +284,8 @@ test('the help tour opens on its own the first time and records being seen', asy
   ).not.toHaveLength(0);
   // The first-open check uses the plugin's own directory, so it resets on reinstall.
   expect(mockHelpSeen).toHaveBeenCalledWith('/plugin/dir');
-  await tap(renderer, 'superdigest-help-done');
+  // Dismissing the tour (here by tapping outside it) records it as seen.
+  await tap(renderer, 'superdigest-help-scrim');
   expect(mockMarkHelpSeen).toHaveBeenCalledWith('/plugin/dir');
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-help'}),
@@ -304,6 +305,20 @@ test('help can be reopened from the More menu', async () => {
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-help'}),
   ).not.toHaveLength(0);
+});
+
+test('the More menu closes when tapping anywhere else', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-menu'}),
+  ).not.toHaveLength(0);
+  await tap(renderer, 'superdigest-menu-backdrop');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-menu'}),
+  ).toHaveLength(0);
 });
 
 test('flashcards step through reveal and next, ending on the last card', async () => {

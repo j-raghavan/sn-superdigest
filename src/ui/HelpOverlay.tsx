@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {
   Image,
   Pressable,
@@ -9,18 +9,30 @@ import {
 } from 'react-native';
 import {COLORS, RADIUS, SPACE} from './theme';
 
-// The first-run tour: an illustrated overview of the browse screen with every
-// control labelled by a hand-drawn arrow (assets/help/overview-1.png, drawn by
-// scripts/draw_overview.py over a real screenshot, in the sn-canvas style). It
-// opens on its own the first time SuperDigest is used (see HomeScreen) and from
-// More > Help any time after. An image rather than drawn-in-code, so the labels
-// sit exactly on the controls they name.
-const OVERVIEW = require('../../assets/help/overview-1.png');
+// The first-run tour, as a carousel. Each step zooms into one control of the
+// browse screen with a short title and a line on what it does and what to do
+// with it (assets/help/tour-NN.png, drawn by scripts/draw_tour.py over a real
+// screenshot in the sn-canvas style), so the app is introduced a step at a time
+// rather than all at once. The last slide is the whole annotated map
+// (scripts/draw_overview.py) as a recap. The tour opens on its own the first
+// time SuperDigest is used after an install (see HomeScreen) and from More >
+// Help any time after. Images rather than drawn-in-code, so each label sits
+// exactly on the control it names.
+const SLIDES = [
+  require('../../assets/help/tour-01.png'),
+  require('../../assets/help/tour-02.png'),
+  require('../../assets/help/tour-03.png'),
+  require('../../assets/help/tour-04.png'),
+  require('../../assets/help/tour-05.png'),
+  require('../../assets/help/tour-06.png'),
+  require('../../assets/help/tour-07.png'),
+  require('../../assets/help/tour-08.png'),
+  require('../../assets/help/overview-1.png'),
+];
 
-// How much of each screen axis the panel may use: the rest stays as margin, so
-// the overview reads as a panel, not a full page.
-const FIT_WIDTH = 0.82;
-const FIT_HEIGHT = 0.72;
+// How much of each screen axis a slide may use; the rest stays as margin.
+const FIT_WIDTH = 0.84;
+const FIT_HEIGHT = 0.66;
 
 export default function HelpOverlay({
   onClose,
@@ -28,11 +40,12 @@ export default function HelpOverlay({
   onClose: () => void;
 }): React.JSX.Element {
   const {width, height} = useWindowDimensions();
-  // Size the panel from the image's own dimensions and the live screen size, so
-  // it fits every device (Manta, Nomad) at the overview's real aspect ratio
-  // rather than any fixed pixel size. resolveAssetSource reads the bundled
-  // asset's size, so regenerating the overview at a new size needs no change here.
-  const source = Image.resolveAssetSource(OVERVIEW);
+  const [step, setStep] = useState(0);
+  const last = SLIDES.length - 1;
+
+  // Size the slide from the image's own dimensions and the live screen size, so
+  // it fits every device (Manta, Nomad) at the image's real aspect ratio.
+  const source = Image.resolveAssetSource(SLIDES[step]);
   const scale = Math.min(
     (width * FIT_WIDTH) / source.width,
     (height * FIT_HEIGHT) / source.height,
@@ -41,6 +54,9 @@ export default function HelpOverlay({
     width: Math.round(source.width * scale),
     height: Math.round(source.height * scale),
   };
+
+  const onNext = () => (step < last ? setStep(step + 1) : onClose());
+  const onBack = () => setStep(current => Math.max(0, current - 1));
 
   return (
     <View style={styles.scrim} testID="superdigest-help">
@@ -51,17 +67,33 @@ export default function HelpOverlay({
       />
       <View style={styles.card}>
         <Image
-          source={OVERVIEW}
+          source={SLIDES[step]}
           style={shown}
           resizeMode="contain"
           testID="superdigest-help-image"
         />
-        <Pressable
-          testID="superdigest-help-done"
-          style={styles.done}
-          onPress={onClose}>
-          <Text style={styles.doneText}>Got it</Text>
-        </Pressable>
+        <View style={styles.controls}>
+          <Pressable
+            testID="superdigest-help-back"
+            onPress={onBack}
+            disabled={step === 0}
+            style={styles.ghost}>
+            <Text style={step === 0 ? styles.ghostTextOff : styles.ghostText}>
+              Back
+            </Text>
+          </Pressable>
+          <Text style={styles.progress} testID="superdigest-help-progress">
+            {step + 1} / {SLIDES.length}
+          </Text>
+          <Pressable
+            testID={step === last ? 'superdigest-help-done' : 'superdigest-help-next'}
+            onPress={onNext}
+            style={styles.primary}>
+            <Text style={styles.primaryText}>
+              {step === last ? 'Got it' : 'Next'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -83,12 +115,22 @@ const styles = StyleSheet.create({
     padding: SPACE.lg,
     alignItems: 'center',
   },
-  done: {
+  controls: {
     marginTop: SPACE.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+  },
+  progress: {fontSize: 18, color: COLORS.muted},
+  ghost: {paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md},
+  ghostText: {fontSize: 18, color: COLORS.ink, fontWeight: '600'},
+  ghostTextOff: {fontSize: 18, color: COLORS.hair, fontWeight: '600'},
+  primary: {
     backgroundColor: COLORS.ink,
     borderRadius: RADIUS,
     paddingHorizontal: SPACE.xl,
     paddingVertical: SPACE.md,
   },
-  doneText: {fontSize: 18, color: COLORS.paper, fontWeight: '600'},
+  primaryText: {fontSize: 18, color: COLORS.paper, fontWeight: '600'},
 });

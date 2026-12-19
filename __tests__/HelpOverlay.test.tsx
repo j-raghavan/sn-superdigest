@@ -7,11 +7,10 @@ import HelpOverlay from '../src/ui/HelpOverlay';
 
 const mockClose = jest.fn();
 
-// The screen and the overview asset the component is told about, so the fit can
-// be checked on more than one device. Both are mutable so each test can set the
-// screen size.
+// The screen and the slide the component is told about, so the fit can be
+// checked on more than one device. Both are mutable so each test can set them.
 const mockWindow = {width: 1920, height: 2560, scale: 1, fontScale: 1};
-const mockAsset = {width: 2152, height: 1856};
+const mockAsset = {width: 1500, height: 1150};
 
 beforeEach(() => {
   mockClose.mockReset();
@@ -41,6 +40,15 @@ function shownImage(renderer: ReactTestRenderer.ReactTestRenderer) {
     .style as {width: number; height: number};
 }
 
+function progress(renderer: ReactTestRenderer.ReactTestRenderer) {
+  return renderer.root.findByProps({testID: 'superdigest-help-progress'}).props
+    .children.join('');
+}
+
+function has(renderer: ReactTestRenderer.ReactTestRenderer, testID: string) {
+  return renderer.root.findAllByProps({testID}).length > 0;
+}
+
 function tap(renderer: ReactTestRenderer.ReactTestRenderer, testID: string) {
   return act(async () => {
     renderer.root.findByProps({testID}).props.onPress();
@@ -50,37 +58,44 @@ function tap(renderer: ReactTestRenderer.ReactTestRenderer, testID: string) {
 test.each([
   ['Manta', 1920, 2560],
   ['Nomad', 1404, 1872],
-])('sizes the overview to fit the %s screen', async (_name, w, h) => {
+])('sizes each slide to fit the %s screen', async (_name, w, h) => {
   mockWindow.width = w;
   mockWindow.height = h;
   const renderer = await render();
   const {width, height} = shownImage(renderer);
-  // Fits inside the screen.
   expect(width).toBeGreaterThan(0);
   expect(width).toBeLessThanOrEqual(w);
   expect(height).toBeLessThanOrEqual(h);
-  // Keeps the overview's own aspect ratio (no stretching).
   expect(Math.abs(width / height - mockAsset.width / mockAsset.height)).toBeLessThan(0.02);
 });
 
-test('a smaller screen gets a smaller overview', async () => {
-  mockWindow.width = 1920;
-  mockWindow.height = 2560;
-  const big = shownImage(await render());
-  mockWindow.width = 1404;
-  mockWindow.height = 1872;
-  const small = shownImage(await render());
-  expect(small.width).toBeLessThan(big.width);
+test('steps forward and back through the carousel', async () => {
+  const renderer = await render();
+  // Starts on the first step, with no way back yet.
+  expect(progress(renderer)).toBe('1 / 9');
+  expect(has(renderer, 'superdigest-help-next')).toBe(true);
+  expect(has(renderer, 'superdigest-help-done')).toBe(false);
+
+  await tap(renderer, 'superdigest-help-next');
+  expect(progress(renderer)).toBe('2 / 9');
+  await tap(renderer, 'superdigest-help-back');
+  expect(progress(renderer)).toBe('1 / 9');
 });
 
-test('Got it closes it', async () => {
+test('the last step shows Got it, which closes it', async () => {
   const renderer = await render();
+  for (let i = 0; i < 8; i++) {
+    await tap(renderer, 'superdigest-help-next');
+  }
+  expect(progress(renderer)).toBe('9 / 9');
+  expect(has(renderer, 'superdigest-help-next')).toBe(false);
   await tap(renderer, 'superdigest-help-done');
   expect(mockClose).toHaveBeenCalled();
 });
 
-test('tapping the scrim closes it', async () => {
+test('tapping the scrim closes it from any step', async () => {
   const renderer = await render();
+  await tap(renderer, 'superdigest-help-next');
   await tap(renderer, 'superdigest-help-scrim');
   expect(mockClose).toHaveBeenCalled();
 });

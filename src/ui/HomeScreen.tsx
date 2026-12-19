@@ -325,6 +325,13 @@ export default function HomeScreen(): React.JSX.Element {
         </View>
       </View>
       {menuOpen ? (
+        <Pressable
+          style={styles.menuBackdrop}
+          testID="superdigest-menu-backdrop"
+          onPress={() => setMenuOpen(false)}
+        />
+      ) : null}
+      {menuOpen ? (
         <View style={styles.menu} testID="superdigest-menu">
           <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
             <Text style={styles.menuItem}>Import backup</Text>
@@ -890,6 +897,8 @@ const styles = StyleSheet.create({
   actions: {flexDirection: 'row', alignItems: 'center'},
   count: {fontSize: 15, color: COLORS.muted, marginRight: SPACE.lg},
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
+  // Catches a tap anywhere else so the menu closes, the way a menu should.
+  menuBackdrop: {...StyleSheet.absoluteFillObject, zIndex: 9},
   menu: {
     position: 'absolute',
     top: 72,
