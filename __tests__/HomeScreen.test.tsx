@@ -279,7 +279,7 @@ test('the help tour opens on its own the first time and records being seen', asy
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-help'}),
   ).not.toHaveLength(0);
-  await tap(renderer, 'superdigest-help-skip');
+  await tap(renderer, 'superdigest-help-done');
   expect(mockMarkHelpSeen).toHaveBeenCalled();
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-help'}),

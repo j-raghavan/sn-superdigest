@@ -23,6 +23,13 @@ below, it lets me:
 
 It runs entirely on the device. No account, no cloud, no API key.
 
+## A quick tour
+
+Here is the browse screen with every control labelled. The same overview opens
+inside the plugin the first time I use it, and from More → Help any time after.
+
+![What each control does](docs/images/overview.png)
+
 ## How it works
 
 SuperDigest reads a Digest backup you export from the Digest app, normalizes
