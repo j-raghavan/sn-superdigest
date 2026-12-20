@@ -23,6 +23,7 @@ import {countLabel} from '../domain/relations';
 import {queryTerms} from '../domain/highlight';
 import {openSource, pickBackup} from '../native/host';
 import TabStrip, {Tab} from './TabStrip';
+import ThemesList from './ThemesList';
 import DigestCard from './DigestCard';
 import BinderRings from './BinderRings';
 import RelatedPanel from './RelatedPanel';
@@ -35,6 +36,7 @@ import DigestDetail from './DigestDetail';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 const ALL = 'all';
+const THEMES = 'themes';
 const MAP = 'map';
 // The map and graph show at most this many themes for legibility (matching the
 // engine's MapLayout cap); every theme stays reachable through the tabs.
@@ -307,22 +309,23 @@ export default function HomeScreen(): React.JSX.Element {
     openSource(digest);
   }, []);
 
+  // The rail is three fixed tabs now: All, the Themes index, and the Map. A
+  // single theme is opened from the index (selected becomes theme-N) rather than
+  // living on the rail, so hundreds of themes stay navigable.
   const tabs: Tab[] = useMemo(
     () => [
       {key: ALL, label: 'All', count: digests.length},
-      ...themes.map((theme, index) => ({
-        key: `theme-${index}`,
-        label: (theme.label || 'Theme').split(' · ')[0],
-        count: theme.members.length,
-      })),
+      {key: THEMES, label: 'Themes', count: themes.length},
       {key: MAP, label: 'Map'},
     ],
-    [digests.length, themes],
+    [digests.length, themes.length],
   );
   const activeTheme = useMemo<Theme | undefined>(() => {
     const match = /^theme-(\d+)$/.exec(selected);
     return match ? themes[Number(match[1])] : undefined;
   }, [selected, themes]);
+  // A theme page highlights the Themes tab it was opened from.
+  const railKey = selected.startsWith('theme-') ? THEMES : selected;
 
   return (
     <View style={styles.root}>
@@ -409,7 +412,7 @@ export default function HomeScreen(): React.JSX.Element {
 
       <View style={styles.body}>
         <View style={styles.tabColumn}>
-          <TabStrip tabs={tabs} selectedKey={selected} onSelect={onSelectTab} />
+          <TabStrip tabs={tabs} selectedKey={railKey} onSelect={onSelectTab} />
         </View>
         <BinderRings />
         <View style={styles.page}>
@@ -474,6 +477,11 @@ export default function HomeScreen(): React.JSX.Element {
                 )}
               </View>
             )
+          ) : selected === THEMES ? (
+            <ThemesList
+              themes={themes}
+              onOpen={index => onSelectTab(`theme-${index}`)}
+            />
           ) : (
             <Page
               digests={digests}
@@ -484,6 +492,7 @@ export default function HomeScreen(): React.JSX.Element {
               onToggleColumns={() => setColumns(c => (c === 2 ? 1 : 2))}
               onSearch={onSearch}
               onOpen={setDetail}
+              onBack={() => onSelectTab(THEMES)}
               themes={themes}
               onRenameTheme={onRenameTheme}
               onPinTheme={onPinTheme}
@@ -552,6 +561,7 @@ function Page({
   onToggleColumns,
   onSearch,
   onOpen,
+  onBack,
   themes,
   onRenameTheme,
   onPinTheme,
@@ -570,6 +580,7 @@ function Page({
   onToggleColumns: () => void;
   onSearch: (text: string) => void;
   onOpen: (digest: Digest) => void;
+  onBack: () => void;
   themes: Theme[];
   onRenameTheme: (signature: string, name: string) => void;
   onPinTheme: (signature: string, pin: boolean) => void;
@@ -667,6 +678,14 @@ function Page({
         </View>
       ) : null}
       <View style={styles.pageHeader}>
+        {theme && !searching ? (
+          <Pressable
+            testID="superdigest-theme-back"
+            style={styles.pageBack}
+            onPress={onBack}>
+            <Text style={styles.pageBackText}>‹ Themes</Text>
+          </Pressable>
+        ) : null}
         <Text style={styles.pageTitle} numberOfLines={1}>
           {title}
         </Text>
@@ -1236,6 +1255,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACE.lg,
     paddingTop: SPACE.lg,
   },
+  pageBack: {marginRight: SPACE.md},
+  pageBackText: {fontSize: 16, color: COLORS.ink, fontWeight: '600'},
   pageTitle: {flex: 1, fontSize: 30, fontWeight: '600', color: COLORS.ink},
   pageToggle: {
     marginLeft: SPACE.md,
