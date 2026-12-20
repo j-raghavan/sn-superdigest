@@ -121,6 +121,16 @@ function tap(renderer: ReactTestRenderer.ReactTestRenderer, testID: string) {
   });
 }
 
+// A theme opens from the Themes index now, not a rail tab: open the index,
+// then tap the theme's row.
+async function openTheme(
+  renderer: ReactTestRenderer.ReactTestRenderer,
+  index = 0,
+) {
+  await tap(renderer, 'superdigest-tab-themes');
+  await tap(renderer, `superdigest-theme-row-${index}`);
+}
+
 // Import lives in the header's "More" menu now; open it, then tap import.
 async function tapImport(renderer: ReactTestRenderer.ReactTestRenderer) {
   await tap(renderer, 'superdigest-more');
@@ -160,12 +170,9 @@ test('shows the digests before clustering finishes, then fills the themes in', a
   const renderer = await render();
 
   // The list is up and usable while the themes are still being found.
-  let content = textOf(renderer.toJSON());
+  const content = textOf(renderer.toJSON());
   expect(content).toContain('a live digest');
   expect(content).toContain('finding themes');
-  expect(
-    renderer.root.findAllByProps({testID: 'superdigest-tab-theme-0'}),
-  ).toHaveLength(0);
 
   // Opening the Map while themes are pending says so rather than showing empty.
   await act(async () => {
@@ -173,15 +180,16 @@ test('shows the digests before clustering finishes, then fills the themes in', a
   });
   expect(textOf(renderer.toJSON())).toContain('Finding themes');
 
-  // When clustering finishes, the themes appear and the notice clears.
+  // When clustering finishes the notice clears and the theme is reachable from
+  // the index.
   await act(async () => {
     finishThemes([themeFixture({})]);
   });
-  content = textOf(renderer.toJSON());
-  expect(content).not.toContain('finding themes');
+  expect(textOf(renderer.toJSON())).not.toContain('finding themes');
+  await tap(renderer, 'superdigest-tab-themes');
   expect(
-    renderer.root.findAllByProps({testID: 'superdigest-tab-theme-0'}).length,
-  ).toBeGreaterThan(0);
+    renderer.root.findAllByProps({testID: 'superdigest-theme-row-0'}),
+  ).not.toHaveLength(0);
 });
 
 test('when the live provider is unavailable it still renders for a backup import', async () => {
@@ -578,13 +586,12 @@ test('a theme tab shows its digests, and the Map tab opens the knowledge map', a
 
   const renderer = await render();
 
-  // An empty cluster label falls back to "Theme" on its tab.
+  // Open the Themes index; an empty cluster label falls back to "Theme".
+  await tap(renderer, 'superdigest-tab-themes');
   expect(textOf(renderer.toJSON())).toContain('Theme');
 
-  // Selecting the theme tab shows its member full screen.
-  await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-tab-theme-0'}).props.onPress();
-  });
+  // Opening its row shows the theme's member full screen.
+  await tap(renderer, 'superdigest-theme-row-0');
   expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
 
   // The Map tab opens the knowledge map.
@@ -606,6 +613,24 @@ test('a theme tab shows its digests, and the Map tab opens the knowledge map', a
     renderer.root.findByProps({testID: 'superdigest-tree-t0/d1'}).props.onPress();
   });
   expect(textOf(renderer.toJSON())).toContain('Open source');
+});
+
+test('a theme opens from the Themes index, and Back returns to it', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable'}),
+  ]);
+  mockThemes.mockResolvedValue([themeFixture({label: 'Focus'})]);
+  const renderer = await render();
+
+  await openTheme(renderer);
+  // The theme page is shown.
+  expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
+
+  // Back leaves the theme page and returns to the Themes index.
+  await tap(renderer, 'superdigest-theme-back');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-filter'}),
+  ).not.toHaveLength(0);
 });
 
 test('the map switches to the graph, and a graph theme opens that theme', async () => {
@@ -734,9 +759,7 @@ test('selecting the All tab returns to the grouped browse list', async () => {
   ]);
 
   const renderer = await render();
-  await act(async () => {
-    renderer.root.findByProps({testID: 'superdigest-tab-theme-0'}).props.onPress();
-  });
+  await openTheme(renderer);
   expect(textOf(renderer.toJSON())).toContain('theme member only');
 
   await act(async () => {
@@ -804,7 +827,7 @@ test('renaming a theme saves the custom name, then pinning floats it to the fron
     .mockResolvedValueOnce([themeFixture({label: 'My Focus', pinned: true})]);
 
   const renderer = await render();
-  await tap(renderer, 'superdigest-tab-theme-0');
+  await openTheme(renderer);
 
   // Open the rename editor, type a new name, and save it.
   await tap(renderer, 'superdigest-theme-rename');
@@ -826,7 +849,7 @@ test('cancelling a rename keeps the old name, and a pinned theme can be unpinned
     .mockResolvedValueOnce([themeFixture({pinned: false})]);
 
   const renderer = await render();
-  await tap(renderer, 'superdigest-tab-theme-0');
+  await openTheme(renderer);
 
   // Start a rename, type, then cancel: the name is unchanged and never saved.
   await tap(renderer, 'superdigest-theme-rename');
@@ -845,7 +868,7 @@ test('selecting the All tab from a theme hides the theme controls', async () => 
   mockThemes.mockResolvedValue([themeFixture({})]);
 
   const renderer = await render();
-  await tap(renderer, 'superdigest-tab-theme-0');
+  await openTheme(renderer);
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-theme-controls'}),
   ).not.toHaveLength(0);
@@ -864,7 +887,7 @@ test('pinning falls back to the All tab when the theme is gone after a reload', 
     .mockResolvedValueOnce([]);
 
   const renderer = await render();
-  await tap(renderer, 'superdigest-tab-theme-0');
+  await openTheme(renderer);
 
   await tap(renderer, 'superdigest-theme-pin');
   expect(mockPinTheme).toHaveBeenCalledWith('sig-focus', true);
@@ -889,7 +912,7 @@ test('merging a theme folds in another, then the merged theme can be unmerged', 
     .mockResolvedValueOnce([focus, garden]);
 
   const renderer = await render();
-  await tap(renderer, 'superdigest-tab-theme-0');
+  await openTheme(renderer);
 
   // Open the merge picker and choose the other theme.
   await tap(renderer, 'superdigest-theme-merge');
@@ -914,7 +937,7 @@ test('cancelling the merge picker returns to the theme controls', async () => {
   ]);
 
   const renderer = await render();
-  await tap(renderer, 'superdigest-tab-theme-0');
+  await openTheme(renderer);
 
   await tap(renderer, 'superdigest-theme-merge');
   expect(
@@ -943,7 +966,7 @@ test('merging falls back to the All tab when the merged theme is gone after a re
   // Merge from the second theme (its signature sorts after the first), which
   // also exercises picking the smaller signature as the merged identity.
   const renderer = await render();
-  await tap(renderer, 'superdigest-tab-theme-1');
+  await openTheme(renderer, 1);
   await tap(renderer, 'superdigest-theme-merge');
   await tap(renderer, 'superdigest-theme-merge-sig-focus');
   expect(mockMergeThemes).toHaveBeenCalledWith('sig-garden', 'sig-focus');
@@ -978,7 +1001,7 @@ test('search scope can be narrowed to the current theme and back', async () => {
   ]);
 
   const renderer = await render();
-  await tap(renderer, 'superdigest-tab-theme-0');
+  await openTheme(renderer);
   await type(renderer, 'deep');
   expect(textOf(renderer.toJSON())).toContain('deep outside');
 
