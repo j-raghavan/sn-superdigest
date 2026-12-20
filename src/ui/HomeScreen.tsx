@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -43,6 +44,13 @@ const MAP_CAP = 15;
 export const SEARCH_DEBOUNCE_MS = 300;
 // How many recent searches to remember and offer as quick chips.
 const RECENT_MAX = 5;
+// A shared empty terms array for the browse views, so a digest card's props stay
+// referentially stable between renders and React.memo can skip re-rendering it.
+const NO_TERMS: string[] = [];
+// Render roughly a screen of rows up front, then fill in the rest as the list
+// scrolls, so opening a large collection never mounts every card at once.
+const INITIAL_ROWS = 12;
+const WINDOW_SIZE = 7;
 
 // The home screen is a ring binder. Divider tabs run down the left edge (All, one
 // per discovered theme, and the Map); the selected tab opens its page across the
@@ -533,7 +541,7 @@ function Page({
   }, [signature]);
 
   return (
-    <ScrollView testID="superdigest-list" style={styles.list}>
+    <View testID="superdigest-list" style={styles.list}>
       <View style={styles.searchRow}>
         <TextInput
           testID="superdigest-search"
@@ -691,8 +699,59 @@ function Page({
         onOpen={onOpen}
         terms={terms}
       />
-    </ScrollView>
+    </View>
   );
+}
+
+// One row of the browse list: a category heading, or a run of up to `columns`
+// digests shown side by side. Flattening the page into rows lets the list
+// virtualize, so only the rows on screen are mounted rather than every card.
+type Row =
+  | {kind: 'head'; key: string; label: string}
+  | {kind: 'cells'; key: string; cells: Digest[]};
+
+// Group a flat list of digests into rows of at most `size` for the grid.
+function chunk(items: Digest[], size: number): Digest[][] {
+  const rows: Digest[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    rows.push(items.slice(start, start + size));
+  }
+  return rows;
+}
+
+// Flatten the current view into list rows. A search or an open theme is a flat
+// run of digests; the All view keeps its category headings, each heading becoming
+// its own row so the list can virtualize straight past it.
+function buildRows(
+  digests: Digest[],
+  theme: Cluster | undefined,
+  searching: boolean,
+  results: SearchResult[],
+  columns: 1 | 2,
+): Row[] {
+  if (searching) {
+    return chunk(
+      results.map(result => result.digest),
+      columns,
+    ).map((cells, index): Row => ({kind: 'cells', key: `s${index}`, cells}));
+  }
+  if (theme) {
+    return chunk(theme.members, columns).map(
+      (cells, index): Row => ({kind: 'cells', key: `t${index}`, cells}),
+    );
+  }
+  const rows: Row[] = [];
+  groupByCategory(digests).forEach(group => {
+    rows.push({
+      kind: 'head',
+      key: `h-${group.category}`,
+      label: `${group.label} (${group.digests.length})`,
+    });
+    chunk(group.digests, columns).forEach((cells, index) => {
+      rows.push({kind: 'cells', key: `g-${group.category}-${index}`, cells});
+    });
+  });
+  return rows;
 }
 
 function Body({
@@ -712,22 +771,10 @@ function Body({
   onOpen: (digest: Digest) => void;
   terms: string[];
 }): React.JSX.Element {
-  if (searching) {
-    return results.length === 0 ? (
-      <Message text="No matches" />
-    ) : (
-      <Grid
-        items={results.map(result => result.digest)}
-        columns={columns}
-        onOpen={onOpen}
-        terms={terms}
-      />
-    );
+  if (searching && results.length === 0) {
+    return <Message text="No matches" />;
   }
-  if (theme) {
-    return <Grid items={theme.members} columns={columns} onOpen={onOpen} />;
-  }
-  if (digests.length === 0) {
+  if (!searching && theme === undefined && digests.length === 0) {
     return (
       <View style={styles.empty}>
         <Text style={styles.emptyTitle}>No digests yet</Text>
@@ -737,36 +784,54 @@ function Body({
       </View>
     );
   }
+  const rows = buildRows(digests, theme, searching, results, columns);
+  // Highlight terms only matter while searching; the browse views share one
+  // stable empty array so memoized cards do not re-render as the page does.
+  const cellTerms = searching ? terms : NO_TERMS;
   return (
-    <>
-      {groupByCategory(digests).map(group => (
-        <View key={group.category} style={styles.group}>
-          <Text style={styles.groupLabel}>
-            {group.label} ({group.digests.length})
-          </Text>
-          <Grid items={group.digests} columns={columns} onOpen={onOpen} />
-        </View>
-      ))}
-    </>
+    <FlatList
+      testID="superdigest-grid"
+      style={styles.gridList}
+      contentContainerStyle={styles.gridContent}
+      data={rows}
+      extraData={cellTerms}
+      keyExtractor={row => row.key}
+      initialNumToRender={INITIAL_ROWS}
+      windowSize={WINDOW_SIZE}
+      removeClippedSubviews
+      renderItem={({item}) =>
+        item.kind === 'head' ? (
+          <Text style={styles.groupLabel}>{item.label}</Text>
+        ) : (
+          <View style={styles.gridRow}>
+            {item.cells.map(cell => (
+              <View
+                key={cell.id}
+                style={columns === 2 ? styles.cell : styles.cellWide}>
+                <DigestCard digest={cell} onOpen={onOpen} terms={cellTerms} />
+              </View>
+            ))}
+          </View>
+        )
+      }
+    />
   );
 }
 
+// A plain single-column grid for the short Rediscover spread, which is never
+// long enough to need the browse list's virtualization.
 function Grid({
   items,
-  columns,
   onOpen,
-  terms = [],
 }: {
   items: Digest[];
-  columns: 1 | 2;
   onOpen: (digest: Digest) => void;
-  terms?: string[];
 }): React.JSX.Element {
   return (
     <View style={styles.grid}>
       {items.map(digest => (
-        <View key={digest.id} style={columns === 2 ? styles.cell : styles.cellWide}>
-          <DigestCard digest={digest} onOpen={onOpen} terms={terms} />
+        <View key={digest.id} style={styles.cellWide}>
+          <DigestCard digest={digest} onOpen={onOpen} terms={NO_TERMS} />
         </View>
       ))}
     </View>
@@ -802,7 +867,7 @@ function RediscoverPanel({
               <Text style={styles.rediscoverHint}>
                 A spread of older notes, worth a second look.
               </Text>
-              <Grid items={digests} columns={1} onOpen={onOpen} />
+              <Grid items={digests} onOpen={onOpen} />
             </ScrollView>
           )}
         </View>
@@ -1099,7 +1164,6 @@ const styles = StyleSheet.create({
   },
   pageSummary: {marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted, fontStyle: 'italic'},
   pageRule: {height: 1, backgroundColor: COLORS.edge, marginHorizontal: SPACE.lg, marginTop: SPACE.md},
-  group: {marginTop: SPACE.sm},
   groupLabel: {
     paddingHorizontal: SPACE.lg,
     marginTop: SPACE.md,
@@ -1118,6 +1182,15 @@ const styles = StyleSheet.create({
   },
   cell: {width: '48%'},
   cellWide: {width: '100%'},
+  // The virtualized browse list fills the page under the fixed header; each row
+  // lays its cells out the way the old wrapping grid did.
+  gridList: {flex: 1},
+  gridContent: {paddingBottom: SPACE.lg},
+  gridRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACE.lg,
+  },
   empty: {alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
   emptyTitle: {fontSize: 20, fontWeight: '600', color: COLORS.ink},
   emptyHint: {marginTop: SPACE.sm, fontSize: 15, color: COLORS.muted, textAlign: 'center'},

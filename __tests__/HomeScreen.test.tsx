@@ -398,6 +398,29 @@ test('toggles between two-column and single-column reading', async () => {
   expect(textOf(renderer.toJSON())).toContain('Switch to one column');
 });
 
+test('the browse list virtualizes, pairing digests into rows under each heading', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'first note', type: 'NOTE'}),
+    makeDigest({id: '2', text: 'second note', type: 'NOTE'}),
+    makeDigest({id: '3', text: 'third note', type: 'NOTE'}),
+  ]);
+  const renderer = await render();
+
+  // The grid is a virtualized list fed flattened rows: a category heading,
+  // then the three notes chunked two to a row for the two-column layout.
+  const list = renderer.root
+    .findAllByProps({testID: 'superdigest-grid'})
+    .find(node => Array.isArray(node.props.data));
+  const rows = list!.props.data;
+  expect(rows).toHaveLength(3);
+  expect(rows[0]).toMatchObject({kind: 'head', label: 'Notes (3)'});
+  expect(rows[1].cells.map((digest: {id: string}) => digest.id)).toEqual([
+    '1',
+    '2',
+  ]);
+  expect(rows[2].cells.map((digest: {id: string}) => digest.id)).toEqual(['3']);
+});
+
 test('searching shows ranked matches and hides the browse list', async () => {
   mockAll.mockResolvedValue([
     makeDigest({id: '1', text: 'the quick brown fox', type: 'NOTE'}),

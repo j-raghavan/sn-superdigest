@@ -9,7 +9,7 @@ import {COLORS, SPACE} from './theme';
 // from (document and page) and whether it carries a handwritten note, closed by
 // a hairline rule. Tapping opens it. When search terms are given, the words that
 // matched are bolded in the passage.
-export default function DigestCard({
+function DigestCard({
   digest,
   onOpen,
   terms,
@@ -47,6 +47,11 @@ export default function DigestCard({
     </Pressable>
   );
 }
+
+// Memoized so that in a virtualized list the visible cards do not re-render
+// when the page re-renders for an unrelated reason, only when their own props
+// change. Browse views pass a shared empty terms array to keep props stable.
+export default React.memo(DigestCard);
 
 const styles = StyleSheet.create({
   card: {paddingTop: SPACE.md},
