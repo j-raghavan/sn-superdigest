@@ -62,6 +62,7 @@ export default function HomeScreen(): React.JSX.Element {
   const [themes, setThemes] = useState<Theme[]>([]);
   const [selected, setSelected] = useState<string>(ALL);
   const [busy, setBusy] = useState(false);
+  const [themesLoading, setThemesLoading] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -81,10 +82,21 @@ export default function HomeScreen(): React.JSX.Element {
   const pluginDir = useRef<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const load = useCallback(async () => {
-    const [all, themeList] = await Promise.all([engine.all(), engine.themes()]);
-    setDigests(all);
-    setThemes(themeList);
+  // Reading the digests is fast; turning them into themes is the slow
+  // clustering pass. So load them separately: show the digests the moment they
+  // are read, then cluster in the background rather than holding the whole
+  // launch behind it.
+  const loadDigests = useCallback(async () => {
+    setDigests(await engine.all());
+  }, []);
+
+  const loadThemes = useCallback(async () => {
+    setThemesLoading(true);
+    try {
+      setThemes(await engine.themes());
+    } finally {
+      setThemesLoading(false);
+    }
   }, []);
 
   const refresh = useCallback(async () => {
@@ -95,10 +107,13 @@ export default function HomeScreen(): React.JSX.Element {
       // Live provider unavailable (older firmware, or permission withheld):
       // keep whatever is loaded and let the user import a backup instead.
     } finally {
-      await load();
+      await loadDigests();
       setBusy(false);
     }
-  }, [load]);
+    // Not awaited: the list is already on screen, so clustering fills the themes
+    // in afterward instead of blocking the launch.
+    loadThemes();
+  }, [loadDigests, loadThemes]);
 
   useEffect(() => {
     refresh();
@@ -151,11 +166,12 @@ export default function HomeScreen(): React.JSX.Element {
     setBusy(true);
     try {
       await engine.importBackup(path);
-      await load();
+      await loadDigests();
     } finally {
       setBusy(false);
     }
-  }, [load]);
+    loadThemes();
+  }, [loadDigests, loadThemes]);
 
   const onExport = useCallback(async (asMarkdown: boolean) => {
     setMenuOpen(false);
@@ -210,10 +226,13 @@ export default function HomeScreen(): React.JSX.Element {
   // Merging folds two themes into one whose identity is the smaller signature, so
   // we land on the merged theme. Unmerging splits them; the part that kept the
   // group's identity (that smaller signature) is where we land.
-  const reselectBySignature = useCallback((list: Theme[], signature: string) => {
-    const index = list.findIndex(theme => theme.signature === signature);
-    setSelected(index >= 0 ? `theme-${index}` : ALL);
-  }, []);
+  const reselectBySignature = useCallback(
+    (list: Theme[], signature: string) => {
+      const index = list.findIndex(theme => theme.signature === signature);
+      setSelected(index >= 0 ? `theme-${index}` : ALL);
+    },
+    [],
+  );
 
   const onMergeTheme = useCallback(
     async (a: string, b: string) => {
@@ -240,7 +259,12 @@ export default function HomeScreen(): React.JSX.Element {
   const runSearch = useCallback(async (text: string) => {
     const trimmed = text.trim();
     setResults(await engine.search(trimmed));
-    setRecent(prev => [trimmed, ...prev.filter(entry => entry !== trimmed)].slice(0, RECENT_MAX));
+    setRecent(prev =>
+      [trimmed, ...prev.filter(entry => entry !== trimmed)].slice(
+        0,
+        RECENT_MAX,
+      ),
+    );
   }, []);
 
   // A keystroke updates the box at once but defers the search, so holding a key
@@ -255,7 +279,10 @@ export default function HomeScreen(): React.JSX.Element {
         setResults([]);
         return;
       }
-      searchTimer.current = setTimeout(() => runSearch(text), SEARCH_DEBOUNCE_MS);
+      searchTimer.current = setTimeout(
+        () => runSearch(text),
+        SEARCH_DEBOUNCE_MS,
+      );
     },
     [runSearch],
   );
@@ -336,7 +363,10 @@ export default function HomeScreen(): React.JSX.Element {
         <Text style={styles.brand}>SuperDigest</Text>
         <View style={styles.actions}>
           <Text style={styles.count}>
-            {countLabel(digests.length, 'digest')} · {countLabel(themes.length, 'theme')}
+            {countLabel(digests.length, 'digest')} ·{' '}
+            {themesLoading
+              ? 'finding themes…'
+              : countLabel(themes.length, 'theme')}
           </Text>
           <Pressable
             testID="superdigest-more"
@@ -357,7 +387,10 @@ export default function HomeScreen(): React.JSX.Element {
       ) : null}
       {menuOpen ? (
         <View style={styles.menu} testID="superdigest-menu">
-          <Pressable testID="superdigest-import" onPress={onImport} disabled={busy}>
+          <Pressable
+            testID="superdigest-import"
+            onPress={onImport}
+            disabled={busy}>
             <Text style={styles.menuItem}>Import backup</Text>
           </Pressable>
           <Pressable testID="superdigest-menu-help" onPress={openHelp}>
@@ -414,40 +447,66 @@ export default function HomeScreen(): React.JSX.Element {
         <BinderRings />
         <View style={styles.page}>
           {selected === MAP ? (
-            <View style={styles.mapArea}>
-              <View style={styles.mapModes}>
-                <Pressable testID="superdigest-map-tree" onPress={() => setMapMode('tree')}>
-                  <Text style={mapMode === 'tree' ? styles.mapModeOn : styles.mapModeOff}>
-                    Tree
-                  </Text>
-                </Pressable>
-                <Pressable testID="superdigest-map-graph" onPress={() => setMapMode('graph')}>
-                  <Text style={mapMode === 'graph' ? styles.mapModeOn : styles.mapModeOff}>
-                    Graph
-                  </Text>
-                </Pressable>
-                <Pressable
-                  testID="superdigest-map-timeline"
-                  onPress={() => setMapMode('timeline')}>
-                  <Text style={mapMode === 'timeline' ? styles.mapModeOn : styles.mapModeOff}>
-                    Timeline
-                  </Text>
-                </Pressable>
+            themesLoading && themes.length === 0 ? (
+              <Message text="Finding themes…" />
+            ) : (
+              <View style={styles.mapArea}>
+                <View style={styles.mapModes}>
+                  <Pressable
+                    testID="superdigest-map-tree"
+                    onPress={() => setMapMode('tree')}>
+                    <Text
+                      style={
+                        mapMode === 'tree'
+                          ? styles.mapModeOn
+                          : styles.mapModeOff
+                      }>
+                      Tree
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    testID="superdigest-map-graph"
+                    onPress={() => setMapMode('graph')}>
+                    <Text
+                      style={
+                        mapMode === 'graph'
+                          ? styles.mapModeOn
+                          : styles.mapModeOff
+                      }>
+                      Graph
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    testID="superdigest-map-timeline"
+                    onPress={() => setMapMode('timeline')}>
+                    <Text
+                      style={
+                        mapMode === 'timeline'
+                          ? styles.mapModeOn
+                          : styles.mapModeOff
+                      }>
+                      Timeline
+                    </Text>
+                  </Pressable>
+                </View>
+                {mapMode === 'tree' ? (
+                  <KnowledgeTree
+                    themes={themes.slice(0, MAP_CAP)}
+                    onOpen={setDetail}
+                  />
+                ) : mapMode === 'graph' ? (
+                  <KnowledgeGraph
+                    themes={themes}
+                    onOpenTheme={index => onSelectTab(`theme-${index}`)}
+                  />
+                ) : (
+                  <KnowledgeTimeline
+                    themes={themes}
+                    onOpenTheme={index => onSelectTab(`theme-${index}`)}
+                  />
+                )}
               </View>
-              {mapMode === 'tree' ? (
-                <KnowledgeTree themes={themes.slice(0, MAP_CAP)} onOpen={setDetail} />
-              ) : mapMode === 'graph' ? (
-                <KnowledgeGraph
-                  themes={themes}
-                  onOpenTheme={index => onSelectTab(`theme-${index}`)}
-                />
-              ) : (
-                <KnowledgeTimeline
-                  themes={themes}
-                  onOpenTheme={index => onSelectTab(`theme-${index}`)}
-                />
-              )}
-            </View>
+            )
           ) : (
             <Page
               digests={digests}
@@ -464,7 +523,9 @@ export default function HomeScreen(): React.JSX.Element {
               onMergeTheme={onMergeTheme}
               onUnmergeTheme={onUnmergeTheme}
               scope={scope}
-              onToggleScope={() => setScope(s => (s === 'theme' ? 'all' : 'theme'))}
+              onToggleScope={() =>
+                setScope(s => (s === 'theme' ? 'all' : 'theme'))
+              }
               recent={recent}
               onRecent={onRecent}
             />
@@ -531,8 +592,16 @@ function Page({
         : results,
     [scope, memberIds, results],
   );
-  const title = searching ? 'Search' : theme ? theme.label || 'Theme' : 'All digests';
-  const total = searching ? scoped.length : theme ? theme.members.length : digests.length;
+  const title = searching
+    ? 'Search'
+    : theme
+    ? theme.label || 'Theme'
+    : 'All digests';
+  const total = searching
+    ? scoped.length
+    : theme
+    ? theme.members.length
+    : digests.length;
   const summary = !searching && theme ? theme.summary : '';
   const otherThemes = theme
     ? themes.filter(other => other.signature !== theme.signature)
@@ -668,7 +737,10 @@ function Page({
               <Pressable
                 testID="superdigest-theme-pin"
                 onPress={() => onPinTheme(theme.signature, !theme.pinned)}>
-                <Text style={theme.pinned ? styles.themePinned : styles.themeAction}>
+                <Text
+                  style={
+                    theme.pinned ? styles.themePinned : styles.themeAction
+                  }>
                   {theme.pinned ? 'Pinned' : 'Pin'}
                 </Text>
               </Pressable>
@@ -883,7 +955,9 @@ function RediscoverPanel({
           {digests.length === 0 ? (
             <Message text="No digests to rediscover yet" />
           ) : (
-            <ScrollView testID="superdigest-rediscover-list" style={styles.list}>
+            <ScrollView
+              testID="superdigest-rediscover-list"
+              style={styles.list}>
               <Text style={styles.rediscoverHint}>
                 A spread of older notes, worth a second look.
               </Text>
@@ -953,7 +1027,9 @@ function FlashcardsPanel({
                       <Text style={styles.decisionPrimaryText}>Next</Text>
                     </Pressable>
                   ) : (
-                    <Text style={styles.cardDone} testID="superdigest-flashcard-done">
+                    <Text
+                      style={styles.cardDone}
+                      testID="superdigest-flashcard-done">
                       That is the last card.
                     </Text>
                   )
@@ -1033,7 +1109,12 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.md,
     backgroundColor: COLORS.ink,
   },
-  noticeText: {flex: 1, fontSize: 14, color: COLORS.paper, marginRight: SPACE.md},
+  noticeText: {
+    flex: 1,
+    fontSize: 14,
+    color: COLORS.paper,
+    marginRight: SPACE.md,
+  },
   noticeDismiss: {fontSize: 14, color: COLORS.paper, fontWeight: '700'},
   // The binder: tab strip, ring spine, then the page.
   body: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
@@ -1059,8 +1140,18 @@ const styles = StyleSheet.create({
     marginBottom: SPACE.lg,
   },
   cardScroll: {flex: 1},
-  cardPrompt: {fontSize: 24, lineHeight: 36, color: COLORS.ink, marginBottom: SPACE.lg},
-  cardAnswer: {fontSize: 24, fontWeight: '700', color: COLORS.ink, marginBottom: SPACE.lg},
+  cardPrompt: {
+    fontSize: 24,
+    lineHeight: 36,
+    color: COLORS.ink,
+    marginBottom: SPACE.lg,
+  },
+  cardAnswer: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: COLORS.ink,
+    marginBottom: SPACE.lg,
+  },
   cardSource: {fontSize: 15, color: COLORS.muted, marginBottom: SPACE.lg},
   cardControls: {
     flexDirection: 'row',
@@ -1138,7 +1229,12 @@ const styles = StyleSheet.create({
     paddingTop: SPACE.lg,
   },
   pageTitle: {flex: 1, fontSize: 30, fontWeight: '600', color: COLORS.ink},
-  pageToggle: {marginLeft: SPACE.md, fontSize: 14, color: COLORS.ink, fontWeight: '600'},
+  pageToggle: {
+    marginLeft: SPACE.md,
+    fontSize: 14,
+    color: COLORS.ink,
+    fontWeight: '600',
+  },
   pageCount: {marginLeft: SPACE.md, fontSize: 15, color: COLORS.muted},
   themeControls: {
     flexDirection: 'row',
@@ -1182,8 +1278,18 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
-  pageSummary: {marginTop: SPACE.xs, fontSize: 15, color: COLORS.muted, fontStyle: 'italic'},
-  pageRule: {height: 1, backgroundColor: COLORS.edge, marginHorizontal: SPACE.lg, marginTop: SPACE.md},
+  pageSummary: {
+    marginTop: SPACE.xs,
+    fontSize: 15,
+    color: COLORS.muted,
+    fontStyle: 'italic',
+  },
+  pageRule: {
+    height: 1,
+    backgroundColor: COLORS.edge,
+    marginHorizontal: SPACE.lg,
+    marginTop: SPACE.md,
+  },
   groupLabel: {
     paddingHorizontal: SPACE.lg,
     marginTop: SPACE.md,
@@ -1213,5 +1319,10 @@ const styles = StyleSheet.create({
   },
   empty: {alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
   emptyTitle: {fontSize: 20, fontWeight: '600', color: COLORS.ink},
-  emptyHint: {marginTop: SPACE.sm, fontSize: 15, color: COLORS.muted, textAlign: 'center'},
+  emptyHint: {
+    marginTop: SPACE.sm,
+    fontSize: 15,
+    color: COLORS.muted,
+    textAlign: 'center',
+  },
 });

@@ -145,6 +145,45 @@ test('on open it reads the live collection automatically, then lists it', async 
   expect(content).toContain('a live digest');
 });
 
+test('shows the digests before clustering finishes, then fills the themes in', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'a live digest', type: 'NOTE'}),
+  ]);
+  // Hold the clustering open so the launch cannot have waited on it.
+  let finishThemes: (themes: unknown[]) => void = () => {};
+  mockThemes.mockReturnValueOnce(
+    new Promise<unknown[]>(resolve => {
+      finishThemes = resolve;
+    }),
+  );
+
+  const renderer = await render();
+
+  // The list is up and usable while the themes are still being found.
+  let content = textOf(renderer.toJSON());
+  expect(content).toContain('a live digest');
+  expect(content).toContain('finding themes');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-tab-theme-0'}),
+  ).toHaveLength(0);
+
+  // Opening the Map while themes are pending says so rather than showing empty.
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-tab-map'}).props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('Finding themes');
+
+  // When clustering finishes, the themes appear and the notice clears.
+  await act(async () => {
+    finishThemes([themeFixture({})]);
+  });
+  content = textOf(renderer.toJSON());
+  expect(content).not.toContain('finding themes');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-tab-theme-0'}).length,
+  ).toBeGreaterThan(0);
+});
+
 test('when the live provider is unavailable it still renders for a backup import', async () => {
   mockRefresh.mockRejectedValue(new Error('provider unavailable'));
   mockAll.mockResolvedValue([]);
