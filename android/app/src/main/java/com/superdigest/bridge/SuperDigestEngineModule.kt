@@ -81,6 +81,50 @@ class SuperDigestEngineModule(
         if (!ok) file.delete()
     }
 
+    /**
+     * Reinstalls the themes saved by the last run when they still match the
+     * current digests, so a relaunch skips the clustering rebuild (the dominant
+     * cost of a load). A snapshot that no longer matches, or one left corrupt by a
+     * power loss, is rejected and deleted so the next themes() call rebuilds and
+     * resaves. Called right after a load, when the current digests are known.
+     */
+    private fun restoreClusterSnapshot() {
+        val file = File(reactApplicationContext.filesDir, CLUSTERS_FILE)
+        if (!file.exists()) return
+        val ok =
+            try {
+                engine.restoreClusters(file.readText())
+            } catch (ignored: IOException) {
+                false
+            }
+        if (!ok) file.delete()
+    }
+
+    /**
+     * Saves the themes once they have been freshly computed, so the next launch
+     * can reload them. Does nothing when the cache was itself restored from a
+     * snapshot or is empty. Writes to a temporary file and atomically renames it
+     * over the snapshot, so a reader never sees a half-written file, and marks the
+     * clusters persisted only once that succeeds, so a failed write leaves the
+     * computed clusters in memory and is retried rather than silently lost. Never
+     * fails the call: the only cost of a failure is a rebuild next launch.
+     */
+    private fun persistClusters() {
+        if (!engine.clustersNeedPersist()) return
+        val file = File(reactApplicationContext.filesDir, CLUSTERS_FILE)
+        val temp = File(reactApplicationContext.filesDir, "$CLUSTERS_FILE.tmp")
+        try {
+            temp.writeText(engine.clusterSnapshot())
+            if (temp.renameTo(file)) {
+                engine.markClustersPersisted()
+            } else {
+                temp.delete()
+            }
+        } catch (ignored: IOException) {
+            temp.delete()
+        }
+    }
+
     override fun getName(): String = NAME
 
     /** Resolves the current engine status: schema version and digest count. */
@@ -96,7 +140,9 @@ class SuperDigestEngineModule(
         promise: Promise,
     ) {
         try {
-            promise.resolve(engine.importBackup(File(path).readBytes()))
+            val count = engine.importBackup(File(path).readBytes())
+            restoreClusterSnapshot()
+            promise.resolve(count)
         } catch (error: IOException) {
             promise.reject(ERR_IMPORT, error)
         } catch (error: BackupFormatException) {
@@ -115,6 +161,7 @@ class SuperDigestEngineModule(
         try {
             val digests = KnowledgeProvider.read(reactApplicationContext.contentResolver)
             engine.load(digests)
+            restoreClusterSnapshot()
             promise.resolve(digests.size)
         } catch (error: SecurityException) {
             promise.reject(ERR_PROVIDER, error)
@@ -178,12 +225,14 @@ class SuperDigestEngineModule(
     @ReactMethod
     fun map(promise: Promise) {
         promise.resolve(EngineMarshal.nodes(engine.map()))
+        persistClusters()
     }
 
     /** Resolves every theme, pinned first then biggest, each with its signature and pin state. */
     @ReactMethod
     fun themes(promise: Promise) {
         promise.resolve(EngineMarshal.themeViews(engine.themeViews()))
+        persistClusters()
     }
 
     /**
@@ -240,6 +289,7 @@ class SuperDigestEngineModule(
     @ReactMethod
     fun themeGraph(promise: Promise) {
         promise.resolve(EngineMarshal.themeGraph(engine.themeGraph()))
+        persistClusters()
     }
 
     /**
@@ -351,6 +401,7 @@ class SuperDigestEngineModule(
         const val PROGRESS_EVENT = "SuperDigestProgress"
         private const val LINKS_FILE = "link-decisions.json"
         private const val THEMES_FILE = "theme-decisions.json"
+        private const val CLUSTERS_FILE = "cluster-snapshot.json"
         private const val HELP_FILE = "help-seen"
         private const val EXPORT_DIR = "export"
         private const val EXPORT_MD = "superdigest-export.md"

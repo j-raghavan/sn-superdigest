@@ -3,6 +3,7 @@ package com.superdigest.engine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
 
 class DigestSimilarityTest {
     private fun digest(
@@ -136,5 +137,25 @@ class DigestSimilarityTest {
         assertTrue(model.neighbourOf(corpus[0], corpus[1])!!.sharedTerms.isEmpty())
         // related drops the generic-only pairs entirely.
         assertTrue(model.related(corpus[0]).isEmpty())
+    }
+
+    @Test
+    fun unitWeightedTermsHaveLengthOneAndAreEmptyForAnUnknownDigest() {
+        val unit = similarity.unitWeightedTerms(corpus[0])
+
+        assertEquals(1.0, sqrt(unit.values.sumOf { it * it }), 1e-9)
+        // A digest the model never saw has no vector to scale.
+        assertTrue(similarity.unitWeightedTerms(digest("absent", "nothing")).isEmpty())
+    }
+
+    @Test
+    fun unitWeightedTermsAreEmptyForADigestWithNoTokens() {
+        // Empty text and comment tokenize to nothing, so the vector is zero and
+        // has no unit length: the clusterer must get an empty map, not a divide by
+        // zero.
+        val blank = digest("blank", "")
+        val model = DigestSimilarity(listOf(blank, corpus[0]))
+
+        assertTrue(model.unitWeightedTerms(blank).isEmpty())
     }
 }

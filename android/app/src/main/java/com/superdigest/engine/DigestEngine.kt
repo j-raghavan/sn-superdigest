@@ -1,5 +1,8 @@
 package com.superdigest.engine
 
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+
 /**
  * The on-device engine that holds the imported digests and answers queries over
  * them. v0.1 starts empty; import lands here, and search, related-digests and
@@ -28,11 +31,15 @@ class DigestEngine {
     private var clusterThreshold: Double? = null
     private var clusterCache: List<Cluster> = emptyList()
 
-    // A cheap content signature of the loaded set, so a [load] of the same digests
-    // (the common case when the host relaunches the plugin and JS refreshes with
-    // nothing changed) skips the costly index, similarity and clustering rebuild.
-    // Null until the first load, so the first load always builds, even of nothing.
-    private var loadedSignature: Long? = null
+    // Whether any digests have been loaded yet, so the very first load always
+    // builds (even of nothing) rather than matching the empty initial state.
+    private var hasLoaded = false
+
+    // False once the current clusters are known to be saved to a snapshot (just
+    // restored from one, or just written to one), true after a fresh clustering
+    // that has not been persisted yet, so the bridge knows when a save is worth
+    // doing and does not rewrite an unchanged cache on every themes() call.
+    private var clustersPersisted = true
 
     // Optional sink for progress during load and clustering, so the UI can show
     // the user how far along a large import is. Null by default (and in tests
@@ -75,29 +82,22 @@ class DigestEngine {
      * one normalized model whatever the source.
      */
     fun load(digests: List<Digest>) {
-        val signature = signatureOf(digests)
-        if (signature == loadedSignature) return
+        // Structural equality over the data-class digests is the one test for
+        // "unchanged", content and order included, so a reload of the identical
+        // collection skips the costly index, similarity and clustering rebuild
+        // while any change at all (even one with the same timestamps, or only a
+        // reorder, which the order-dependent clusterer treats as different) does
+        // rebuild. A copy is stored so a caller mutating its list later cannot make
+        // this comparison lie.
+        if (hasLoaded && this.digests == digests) return
         progress?.onProgress(Progress(ProgressPhase.READING, 0, 0))
-        this.digests = digests
-        index = DigestIndex(digests)
-        similarity = DigestSimilarity(digests)
+        this.digests = digests.toList()
+        index = DigestIndex(this.digests)
+        similarity = DigestSimilarity(this.digests)
         clusterThreshold = null
         clusterCache = emptyList()
-        loadedSignature = signature
-    }
-
-    // An order-independent fingerprint over each digest's id and last-modified
-    // time, plus the count. An add, a delete or an edit (which bumps the modified
-    // time) changes it; a reload of the same collection does not. Cheap: one pass,
-    // no tokenizing or clustering. The risk is only in the safe direction, a
-    // needless rebuild, never a stale one, short of an astronomically unlikely
-    // collision.
-    private fun signatureOf(digests: List<Digest>): Long {
-        var acc = SIGNATURE_SEED + digests.size
-        for (digest in digests) {
-            acc += digest.id.hashCode().toLong() * SIGNATURE_MIX + digest.modifiedAt
-        }
-        return acc
+        clustersPersisted = true
+        hasLoaded = true
     }
 
     /** The digests currently held, in import order. */
@@ -150,9 +150,100 @@ class DigestEngine {
         if (clusterThreshold != edgeThreshold) {
             clusterCache = DigestClusterer(digests, similarity, edgeThreshold, progress).cluster()
             clusterThreshold = edgeThreshold
+            clustersPersisted = false
         }
         return clusterCache
     }
+
+    /**
+     * A key identifying the themes a given corpus produces: the schema and
+     * algorithm versions, the clustering threshold, and a content fingerprint of
+     * the loaded digests. A persisted snapshot is reused only when this key
+     * matches, so edited content, a tuned algorithm or a different threshold all
+     * force a rebuild rather than serving stale themes (see [ClusterSnapshot]).
+     */
+    fun clusterKey(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): String =
+        "$SCHEMA_VERSION:$ALGORITHM_VERSION:$edgeThreshold:${contentFingerprint()}"
+
+    // A fingerprint over the digests in order, each field length-prefixed, so the
+    // snapshot is rebuilt whenever the content that drives clustering changes, and
+    // only then (not on a mere timestamp bump). Length-prefixing binds every field
+    // to its digest and to its neighbours, so neither moving content between ids
+    // (id 1 and id 2 swapping text) nor reordering the collection can collide onto
+    // the same key, both of which a summed hash of separate id and text hashes
+    // would miss. Order is kept because the clusterer visits digests in order, so a
+    // different order can cluster differently and must rebuild. SHA-256 over the
+    // corpus is cheap next to the clustering it saves.
+    private fun contentFingerprint(): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+
+        fun put(value: String) {
+            val bytes = value.toByteArray(Charsets.UTF_8)
+            digest.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+            digest.update(bytes)
+        }
+        put(digests.size.toString())
+        for (entry in digests) {
+            put(entry.id)
+            put(entry.text)
+            put(entry.comment)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    /**
+     * A serialized snapshot of the current themes for [edgeThreshold], computing
+     * them first if they are not cached. This does not mark the clusters
+     * persisted: the caller calls [markClustersPersisted] only once the write to
+     * disk has succeeded, so a failed write leaves [clustersNeedPersist] true and
+     * the save is retried rather than silently lost.
+     */
+    fun clusterSnapshot(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): String =
+        ClusterSnapshot.encode(clusterKey(edgeThreshold), clusters(edgeThreshold))
+
+    /** Record that the current clusters have been saved; call only after the snapshot write succeeds. */
+    fun markClustersPersisted() {
+        clustersPersisted = true
+    }
+
+    /**
+     * Reinstall the themes from [serialized] when its key matches the current
+     * corpus and [edgeThreshold], so a relaunch skips the clustering rebuild;
+     * returns whether it did. A snapshot from a changed corpus, a tuned algorithm
+     * or a different threshold is rejected, and a corrupt one degrades to a
+     * rebuild, so a stale or damaged snapshot never yields wrong themes.
+     */
+    fun restoreClusters(
+        serialized: String,
+        edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD,
+    ): Boolean {
+        val restored = ClusterSnapshot.decode(serialized, clusterKey(edgeThreshold), digests.associateBy { it.id })
+        if (restored == null || !coversEveryDigestOnce(restored)) return false
+        clusterCache = restored
+        clusterThreshold = edgeThreshold
+        clustersPersisted = true
+        return true
+    }
+
+    // Clustering is a complete partition: groupByLabel puts every digest in exactly
+    // one cluster. So a sound snapshot's members are every loaded digest, once. This
+    // rejects a snapshot that, despite a matching key, does not cover the corpus
+    // exactly (a defence against a weakened key or a hand-built file), rather than
+    // showing themes that silently drop or double-count digests.
+    private fun coversEveryDigestOnce(clusters: List<Cluster>): Boolean {
+        val ids = HashSet<String>()
+        var total = 0
+        for (cluster in clusters) {
+            for (member in cluster.members) {
+                ids.add(member.id)
+                total++
+            }
+        }
+        return total == digests.size && ids.size == digests.size
+    }
+
+    /** Whether a fresh clustering has been computed that is not yet saved to a snapshot. */
+    fun clustersNeedPersist(): Boolean = !clustersPersisted && clusterCache.isNotEmpty()
 
     /** The theme clusters placed on the knowledge map as a static layout (biggest themes centred). */
     fun map(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<MapNode> = MapLayout.layout(clusters(edgeThreshold))
@@ -257,15 +348,15 @@ class DigestEngine {
         /** Bumped when the on-device index layout changes. */
         const val SCHEMA_VERSION = 1
 
+        // Bumped when a change to tokenizing, weighting or clustering alters the
+        // themes a given corpus produces, so a snapshot from an older build is
+        // rejected and the themes are rebuilt rather than shown stale.
+        const val ALGORITHM_VERSION = 1
+
         /** How many digests to resurface for rediscovery by default. */
         const val DEFAULT_REDISCOVER = 5
 
         /** How many flashcards to build by default. */
         const val DEFAULT_FLASHCARDS = 20
-
-        // Constants for the load signature: a large odd seed and an odd multiplier
-        // to spread the per-digest contributions across the Long.
-        private const val SIGNATURE_SEED = 1_125_899_906_842_597L
-        private const val SIGNATURE_MIX = 1_000_003L
     }
 }

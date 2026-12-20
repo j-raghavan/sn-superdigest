@@ -135,4 +135,23 @@ class DigestClustererTest {
         assertTrue(cluster.keywords.isEmpty())
         assertEquals("Unclassified", cluster.label)
     }
+
+    @Test
+    fun representativeIsTheMemberMostSimilarToTheWholeTheme() {
+        // A hub shares terms with both others, which share nothing with each
+        // other, so the hub has the greatest summed similarity to the theme and
+        // is its representative (its text becomes the summary). The three join one
+        // theme because each of the others connects only through the hub.
+        val digests =
+            listOf(
+                digest("hub", "alpha beta gamma delta"),
+                digest("left", "alpha beta"),
+                digest("right", "gamma delta"),
+            )
+
+        val cluster = clusterer(digests).cluster().single()
+
+        assertEquals(3, cluster.members.size)
+        assertEquals("alpha beta gamma delta", cluster.summary)
+    }
 }
