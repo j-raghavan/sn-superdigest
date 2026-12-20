@@ -31,11 +31,9 @@ class DigestEngine {
     private var clusterThreshold: Double? = null
     private var clusterCache: List<Cluster> = emptyList()
 
-    // A cheap content signature of the loaded set, so a [load] of the same digests
-    // (the common case when the host relaunches the plugin and JS refreshes with
-    // nothing changed) skips the costly index, similarity and clustering rebuild.
-    // Null until the first load, so the first load always builds, even of nothing.
-    private var loadedSignature: Long? = null
+    // Whether any digests have been loaded yet, so the very first load always
+    // builds (even of nothing) rather than matching the empty initial state.
+    private var hasLoaded = false
 
     // False once the current clusters are known to be saved to a snapshot (just
     // restored from one, or just written to one), true after a fresh clustering
@@ -84,29 +82,22 @@ class DigestEngine {
      * one normalized model whatever the source.
      */
     fun load(digests: List<Digest>) {
-        val signature = signatureOf(digests)
-        if (signature == loadedSignature) return
+        // Structural equality over the data-class digests is the one test for
+        // "unchanged", content and order included, so a reload of the identical
+        // collection skips the costly index, similarity and clustering rebuild
+        // while any change at all (even one with the same timestamps, or only a
+        // reorder, which the order-dependent clusterer treats as different) does
+        // rebuild. A copy is stored so a caller mutating its list later cannot make
+        // this comparison lie.
+        if (hasLoaded && this.digests == digests) return
         progress?.onProgress(Progress(ProgressPhase.READING, 0, 0))
-        this.digests = digests
-        index = DigestIndex(digests)
-        similarity = DigestSimilarity(digests)
+        this.digests = digests.toList()
+        index = DigestIndex(this.digests)
+        similarity = DigestSimilarity(this.digests)
         clusterThreshold = null
         clusterCache = emptyList()
-        loadedSignature = signature
-    }
-
-    // An order-independent fingerprint over each digest's id and last-modified
-    // time, plus the count. An add, a delete or an edit (which bumps the modified
-    // time) changes it; a reload of the same collection does not. Cheap: one pass,
-    // no tokenizing or clustering. The risk is only in the safe direction, a
-    // needless rebuild, never a stale one, short of an astronomically unlikely
-    // collision.
-    private fun signatureOf(digests: List<Digest>): Long {
-        var acc = SIGNATURE_SEED + digests.size
-        for (digest in digests) {
-            acc += digest.id.hashCode().toLong() * SIGNATURE_MIX + digest.modifiedAt
-        }
-        return acc
+        clustersPersisted = true
+        hasLoaded = true
     }
 
     /** The digests currently held, in import order. */
@@ -367,10 +358,5 @@ class DigestEngine {
 
         /** How many flashcards to build by default. */
         const val DEFAULT_FLASHCARDS = 20
-
-        // Constants for the load signature: a large odd seed and an odd multiplier
-        // to spread the per-digest contributions across the Long.
-        private const val SIGNATURE_SEED = 1_125_899_906_842_597L
-        private const val SIGNATURE_MIX = 1_000_003L
     }
 }

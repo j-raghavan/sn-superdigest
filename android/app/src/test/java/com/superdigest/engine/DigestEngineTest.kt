@@ -100,6 +100,38 @@ class DigestEngineTest {
         assertNotSame(first, engine.clusters())
     }
 
+    @Test
+    fun reloadingWithChangedTextButTheSameTimestampStillRebuilds() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "alpha beta")))
+        assertEquals("alpha beta", engine.all().first().text)
+
+        // Same id and modified time (the helper ties the time to the id), new text.
+        // A timestamp-only reload guard would skip this and keep the stale digests;
+        // comparing the digests themselves rebuilds, so search and themes stay true.
+        engine.load(listOf(digest("1", "gamma delta")))
+
+        assertEquals("gamma delta", engine.all().first().text)
+        assertEquals(1, engine.search("gamma").size)
+        assertTrue(engine.search("alpha").isEmpty())
+    }
+
+    @Test
+    fun reloadingTheSameDigestsInANewOrderRebuilds() {
+        val engine = DigestEngine()
+        val a = digest("1", "alpha")
+        val b = digest("2", "beta")
+        engine.load(listOf(a, b))
+        val first = engine.clusters()
+
+        // The clusterer visits digests in order, so a reorder can cluster
+        // differently and must rebuild rather than reuse the earlier order's result.
+        engine.load(listOf(b, a))
+
+        assertNotSame(first, engine.clusters())
+        assertEquals(listOf("2", "1"), engine.all().map { it.id })
+    }
+
     private fun digest(
         id: String,
         text: String,
