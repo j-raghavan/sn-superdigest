@@ -460,6 +460,30 @@ test('the browse list virtualizes, pairing digests into rows under each heading'
   expect(rows[2].cells.map((digest: {id: string}) => digest.id)).toEqual(['3']);
 });
 
+test('opening a digest keeps the browse list mounted so it holds its place', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable', type: 'NOTE'}),
+  ]);
+  mockRelated.mockResolvedValue([]);
+  const renderer = await render();
+
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-grid'}),
+  ).not.toHaveLength(0);
+
+  // Open a digest: the detail is shown over the browse view.
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onPress();
+  });
+  expect(textOf(renderer.toJSON())).toContain('Explore connections');
+
+  // The browse list is still mounted underneath rather than replaced, so its
+  // scroll position survives and returning needs no rebuild.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-grid'}),
+  ).not.toHaveLength(0);
+});
+
 test('searching shows ranked matches and hides the browse list', async () => {
   mockAll.mockResolvedValue([
     makeDigest({id: '1', text: 'the quick brown fox', type: 'NOTE'}),
