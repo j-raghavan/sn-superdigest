@@ -297,39 +297,6 @@ export default function HomeScreen(): React.JSX.Element {
     return match ? themes[Number(match[1])] : undefined;
   }, [selected, themes]);
 
-  if (related) {
-    return (
-      <RelatedPanel
-        digest={related}
-        onClose={() => setRelated(null)}
-        onJump={setRelated}
-      />
-    );
-  }
-  if (detail) {
-    return (
-      <DigestDetail
-        digest={detail}
-        onClose={() => setDetail(null)}
-        onRelated={setRelated}
-        onOpenSource={onOpenSource}
-        onOpenDigest={setDetail}
-      />
-    );
-  }
-  if (rediscover) {
-    return (
-      <RediscoverPanel
-        digests={rediscover}
-        onClose={() => setRediscover(null)}
-        onOpen={setDetail}
-      />
-    );
-  }
-  if (cards) {
-    return <FlashcardsPanel cards={cards} onClose={() => setCards(null)} />;
-  }
-
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -471,6 +438,44 @@ export default function HomeScreen(): React.JSX.Element {
           )}
         </View>
       </View>
+      {/* Panels cover the screen but sit on top of the browse view rather than
+          replacing it, so its list stays mounted and keeps its scroll position
+          while a digest is open. Source order is the stacking order: cards at
+          the back, then rediscover, the digest detail, and related on top. */}
+      {cards ? (
+        <View style={styles.overlay}>
+          <FlashcardsPanel cards={cards} onClose={() => setCards(null)} />
+        </View>
+      ) : null}
+      {rediscover ? (
+        <View style={styles.overlay}>
+          <RediscoverPanel
+            digests={rediscover}
+            onClose={() => setRediscover(null)}
+            onOpen={setDetail}
+          />
+        </View>
+      ) : null}
+      {detail ? (
+        <View style={styles.overlay}>
+          <DigestDetail
+            digest={detail}
+            onClose={() => setDetail(null)}
+            onRelated={setRelated}
+            onOpenSource={onOpenSource}
+            onOpenDigest={setDetail}
+          />
+        </View>
+      ) : null}
+      {related ? (
+        <View style={styles.overlay}>
+          <RelatedPanel
+            digest={related}
+            onClose={() => setRelated(null)}
+            onJump={setRelated}
+          />
+        </View>
+      ) : null}
       {help ? <HelpOverlay onClose={closeHelp} /> : null}
       {busy ? <LoadingOverlay progress={progress ?? undefined} /> : null}
     </View>
@@ -988,6 +993,9 @@ function close(): void {
 
 const styles = StyleSheet.create({
   root: {flex: 1, backgroundColor: COLORS.paper},
+  // A panel shown over the browse view, covering it opaquely so the list
+  // underneath keeps its scroll position without showing through.
+  overlay: {...StyleSheet.absoluteFillObject, backgroundColor: COLORS.paper},
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
