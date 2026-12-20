@@ -815,6 +815,10 @@ function Body({
       keyExtractor={row => row.key}
       initialNumToRender={INITIAL_ROWS}
       windowSize={WINDOW_SIZE}
+      // Explicitly off: it defaults to true on Android and is a known source of
+      // blank cards there, which on e-ink would be hard to repaint. The render
+      // window already bounds the mounted cards. Revisit once measured on device.
+      removeClippedSubviews={false}
       renderItem={({item}) =>
         item.kind === 'head' ? (
           <Text style={styles.groupLabel}>{item.label}</Text>
