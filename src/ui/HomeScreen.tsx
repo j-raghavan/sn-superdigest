@@ -515,14 +515,22 @@ function Page({
   onRecent: (query: string) => void;
 }): React.JSX.Element {
   const searching = query.trim() !== '';
-  const terms = queryTerms(query);
+  const terms = useMemo(() => queryTerms(query), [query]);
   // When a theme is open and the scope is this theme, keep only results that
-  // belong to it; otherwise search spans the whole collection.
-  const memberIds = theme ? new Set(theme.members.map(member => member.id)) : null;
-  const scoped =
-    scope === 'theme' && memberIds
-      ? results.filter(result => memberIds.has(result.digest.id))
-      : results;
+  // belong to it; otherwise search spans the whole collection. These are
+  // memoized so the row list the grid builds from a stable results array is not
+  // rebuilt on every unrelated render.
+  const memberIds = useMemo(
+    () => (theme ? new Set(theme.members.map(member => member.id)) : null),
+    [theme],
+  );
+  const scoped = useMemo(
+    () =>
+      scope === 'theme' && memberIds
+        ? results.filter(result => memberIds.has(result.digest.id))
+        : results,
+    [scope, memberIds, results],
+  );
   const title = searching ? 'Search' : theme ? theme.label || 'Theme' : 'All digests';
   const total = searching ? scoped.length : theme ? theme.members.length : digests.length;
   const summary = !searching && theme ? theme.summary : '';
@@ -729,15 +737,18 @@ function buildRows(
   results: SearchResult[],
   columns: 1 | 2,
 ): Row[] {
+  // A row's key is its first digest's id: every digest sits in exactly one row,
+  // so the key is unique and follows the content if the collection is reordered
+  // or filtered, which lets the list reconcile rows rather than rebuild them.
   if (searching) {
     return chunk(
       results.map(result => result.digest),
       columns,
-    ).map((cells, index): Row => ({kind: 'cells', key: `s${index}`, cells}));
+    ).map((cells): Row => ({kind: 'cells', key: `r-${cells[0].id}`, cells}));
   }
   if (theme) {
     return chunk(theme.members, columns).map(
-      (cells, index): Row => ({kind: 'cells', key: `t${index}`, cells}),
+      (cells): Row => ({kind: 'cells', key: `r-${cells[0].id}`, cells}),
     );
   }
   const rows: Row[] = [];
@@ -747,8 +758,8 @@ function buildRows(
       key: `h-${group.category}`,
       label: `${group.label} (${group.digests.length})`,
     });
-    chunk(group.digests, columns).forEach((cells, index) => {
-      rows.push({kind: 'cells', key: `g-${group.category}-${index}`, cells});
+    chunk(group.digests, columns).forEach(cells => {
+      rows.push({kind: 'cells', key: `r-${cells[0].id}`, cells});
     });
   });
   return rows;
@@ -771,6 +782,13 @@ function Body({
   onOpen: (digest: Digest) => void;
   terms: string[];
 }): React.JSX.Element {
+  // Build the rows once per change to the inputs, not on every render, so an
+  // unrelated re-render (opening a card, the menu) does not reallocate the whole
+  // row list. Computed before the early returns to obey the rules of hooks.
+  const rows = useMemo(
+    () => buildRows(digests, theme, searching, results, columns),
+    [digests, theme, searching, results, columns],
+  );
   if (searching && results.length === 0) {
     return <Message text="No matches" />;
   }
@@ -784,7 +802,6 @@ function Body({
       </View>
     );
   }
-  const rows = buildRows(digests, theme, searching, results, columns);
   // Highlight terms only matter while searching; the browse views share one
   // stable empty array so memoized cards do not re-render as the page does.
   const cellTerms = searching ? terms : NO_TERMS;
@@ -798,7 +815,6 @@ function Body({
       keyExtractor={row => row.key}
       initialNumToRender={INITIAL_ROWS}
       windowSize={WINDOW_SIZE}
-      removeClippedSubviews
       renderItem={({item}) =>
         item.kind === 'head' ? (
           <Text style={styles.groupLabel}>{item.label}</Text>
