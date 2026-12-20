@@ -33,6 +33,7 @@ import HelpOverlay from './HelpOverlay';
 import LoadingOverlay from './LoadingOverlay';
 import DigestDetail from './DigestDetail';
 import {COLORS, RADIUS, SPACE} from './theme';
+import {APP_VERSION} from '../version';
 
 const ALL = 'all';
 const MAP = 'map';
@@ -327,7 +328,12 @@ export default function HomeScreen(): React.JSX.Element {
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Text style={styles.brand}>SuperDigest</Text>
+        <View style={styles.brandRow}>
+          <Text style={styles.brand}>SuperDigest</Text>
+          <Text style={styles.version} testID="superdigest-version">
+            v{APP_VERSION}
+          </Text>
+        </View>
         <View style={styles.actions}>
           <Text style={styles.count}>
             {countLabel(digests.length, 'digest')} ·{' '}
@@ -1082,7 +1088,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.edge,
   },
+  brandRow: {flexDirection: 'row', alignItems: 'baseline'},
   brand: {fontSize: 24, fontWeight: '700', color: COLORS.ink},
+  version: {marginLeft: SPACE.sm, fontSize: 13, color: COLORS.muted},
   actions: {flexDirection: 'row', alignItems: 'center'},
   count: {fontSize: 15, color: COLORS.muted, marginRight: SPACE.lg},
   action: {fontSize: 17, color: COLORS.ink, marginLeft: SPACE.lg},
