@@ -61,6 +61,7 @@ jest.mock('../src/native/engine', () => ({
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import HomeScreen, {SEARCH_DEBOUNCE_MS} from '../src/ui/HomeScreen';
+import {APP_VERSION} from '../src/version';
 import {makeDigest, textOf} from './helpers/render';
 
 beforeEach(() => {
@@ -141,6 +142,12 @@ test('shows the empty state when nothing is imported', async () => {
   mockAll.mockResolvedValue([]);
   const renderer = await render();
   expect(textOf(renderer.toJSON())).toContain('No digests yet');
+});
+
+test('shows the build version in the header', async () => {
+  mockAll.mockResolvedValue([]);
+  const renderer = await render();
+  expect(textOf(renderer.toJSON())).toContain(`v${APP_VERSION}`);
 });
 
 test('on open it reads the live collection automatically, then lists it', async () => {
