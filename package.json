@@ -1,6 +1,6 @@
 {
   "name": "SuperDigest",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A local knowledge-discovery layer for Supernote's Digest: import, search, find related digests, cluster themes, and explore them as a knowledge map. On-device, no account or API key.",
   "private": true,
   "scripts": {
