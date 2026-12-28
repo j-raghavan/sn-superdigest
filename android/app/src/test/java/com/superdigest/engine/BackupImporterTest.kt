@@ -2,6 +2,7 @@ package com.superdigest.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -120,15 +121,85 @@ class BackupImporterTest {
     }
 
     @Test
-    fun usesCreationTimeAsIdWhenUniqueAttributeIsBlank() {
+    fun derivesAStableSyntheticIdWhenUniqueAttributeIsBlank() {
+        val entry = """[{"content":"x","knowledgeBaseUniqueAttribute":"","creationTime":42}]"""
+        val first = importer.import(snbak("knowledge.json" to json(entry)))[0].id
+        val again = importer.import(snbak("knowledge.json" to json(entry)))[0].id
+        // No longer the bare creation time, which collided across digests; a
+        // content-derived id that is identical every time the same entry imports.
+        assertTrue(first.startsWith("gen-"))
+        assertEquals(first, again)
+    }
+
+    @Test
+    fun distinctDigestsSharingACreationInstantGetDistinctIds() {
+        // Two different highlights captured in the same millisecond, neither with
+        // a device key: the old creationTime fallback gave them one id and silently
+        // dropped one downstream. They must now get distinct ids.
         val backup =
             snbak(
                 "knowledge.json" to
                     json(
-                        """[{"content":"x","knowledgeBaseUniqueAttribute":"","creationTime":42}]""",
+                        """
+                        [
+                          {"content":"first","knowledgeBaseUniqueAttribute":"","creationTime":1700000000000},
+                          {"content":"second","knowledgeBaseUniqueAttribute":"","creationTime":1700000000000}
+                        ]
+                        """.trimIndent(),
                     ),
             )
-        assertEquals("42", importer.import(backup)[0].id)
+        val digests = importer.import(backup)
+        assertEquals(2, digests.size)
+        assertNotEquals(digests[0].id, digests[1].id)
+    }
+
+    @Test
+    fun entriesWithNoCreationTimeDoNotCollapseOntoOneId() {
+        // creationTime defaults to 0 when absent, so the old fallback mapped every
+        // such entry onto "0". Distinct content must still give distinct ids.
+        val backup = snbak("knowledge.json" to json("""[{"content":"a"},{"content":"b"},{"content":"c"}]"""))
+        val ids = importer.import(backup).map { it.id }
+        assertEquals(3, ids.toSet().size)
+    }
+
+    @Test
+    fun aDifferenceInAnyFieldYieldsADifferentSyntheticId() {
+        // The fallback id reflects the whole entry, so a changed comment (same
+        // content and time) is a different digest, not a collision.
+        fun idFor(entry: String) = importer.import(snbak("knowledge.json" to json("[$entry]")))[0].id
+        val a = idFor("""{"content":"x","commentStr":"one","creationTime":9,"commentHandwriteName":"pen.mark"}""")
+        val b = idFor("""{"content":"x","commentStr":"two","creationTime":9}""")
+        assertNotEquals(a, b)
+    }
+
+    @Test
+    fun coalescesByteIdenticalDuplicateEntries() {
+        // Two identical entries with no device key are the same highlight exported
+        // twice; they share a synthetic id and are kept once.
+        val one = """{"content":"same","commentStr":"c","creationTime":5}"""
+        val backup = snbak("knowledge.json" to json("[$one,$one]"))
+        assertEquals(1, importer.import(backup).size)
+    }
+
+    @Test
+    fun keepsIdsUniqueEvenIfADeviceKeyRepeats() {
+        // A device key the backup repeats is treated as one item: the first wins,
+        // so the ids the engine keys by stay unique.
+        val backup =
+            snbak(
+                "knowledge.json" to
+                    json(
+                        """
+                        [
+                          {"content":"keep","knowledgeBaseUniqueAttribute":"dup"},
+                          {"content":"drop","knowledgeBaseUniqueAttribute":"dup"}
+                        ]
+                        """.trimIndent(),
+                    ),
+            )
+        val digests = importer.import(backup)
+        assertEquals(1, digests.size)
+        assertEquals("keep", digests[0].text)
     }
 
     @Test
@@ -158,7 +229,7 @@ class BackupImporterTest {
         assertEquals("", digest.comment)
         assertEquals(SourceType.UNKNOWN, digest.provenance.type)
         assertEquals("Untitled Digest", digest.provenance.documentName)
-        assertEquals("0", digest.id)
+        assertTrue(digest.id.startsWith("gen-"))
         assertFalse(digest.hasHandwriting)
     }
 

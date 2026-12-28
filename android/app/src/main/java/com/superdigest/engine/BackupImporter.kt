@@ -3,6 +3,8 @@ package com.superdigest.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
@@ -55,7 +57,7 @@ class BackupImporter {
                 "No knowledge.json in the backup. Entries: ${scan.entryNames.joinToString(", ")}",
             )
         val raw = json.decodeFromString<List<KnowledgeEntry>>(bytes.toString(Charsets.UTF_8))
-        return raw.map { it.toDigest() }
+        return raw.map { it.toDigest() }.distinctById()
     }
 
     private fun scanBackup(backup: ByteArray): BackupScan {
@@ -87,7 +89,7 @@ class BackupImporter {
 
 internal fun KnowledgeEntry.toDigest(): Digest =
     Digest(
-        id = knowledgeBaseUniqueAttribute.ifEmpty { creationTime.toString() },
+        id = knowledgeBaseUniqueAttribute.ifEmpty { syntheticId() },
         text = content,
         comment = commentStr,
         provenance =
@@ -101,6 +103,71 @@ internal fun KnowledgeEntry.toDigest(): Digest =
         modifiedAt = lastModifiedTime,
         hasHandwriting = !commentHandwriteName.isNullOrEmpty(),
     )
+
+/** Hex characters kept from the fallback id hash: 128 bits, far past any collision risk. */
+private const val ID_HASH_HEX_LENGTH = 32
+
+/**
+ * A stable id for a digest whose backup carries no knowledgeBaseUniqueAttribute.
+ * The device's own key is always preferred; this only stands in for entries that
+ * lack one (older exports, some manual notes). The previous fallback, the
+ * creationTime alone, collided: two such digests captured in the same
+ * millisecond shared an id, and every entry with no creationTime collapsed onto
+ * "0". A shared id silently drops a digest ([List.associateBy]) and makes a
+ * theme snapshot fail to cover the corpus, so the themes rebuild on every
+ * refresh. This hashes the entry's identifying fields instead, each
+ * length-prefixed like DigestEngine's content fingerprint so no field can bleed
+ * into the next, so two distinct digests get distinct ids and only byte-for-byte
+ * identical entries (true duplicates) coincide. The "gen-" prefix keeps these
+ * clear of the device key's namespace.
+ */
+private fun KnowledgeEntry.syntheticId(): String {
+    val sha = MessageDigest.getInstance("SHA-256")
+
+    fun put(value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        sha.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+        sha.update(bytes)
+    }
+
+    fun putNullable(value: String?) {
+        // A presence byte, so a null field and a field holding only the byte we would
+        // otherwise substitute never hash alike; length-prefixing alone cannot tell
+        // "null" from a string that happens to equal the placeholder.
+        if (value == null) {
+            sha.update(0.toByte())
+        } else {
+            sha.update(1.toByte())
+            put(value)
+        }
+    }
+    put(content)
+    put(commentStr)
+    put(sourceType.toString())
+    put(sourcePath)
+    putNullable(sourcePage)
+    put(creationTime.toString())
+    put(lastModifiedTime.toString())
+    putNullable(commentHandwriteName)
+    val hex = sha.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    return "gen-${hex.take(ID_HASH_HEX_LENGTH)}"
+}
+
+/**
+ * The digests with each id kept once, first occurrence wins, so the importer
+ * never returns a repeated id. Everything downstream keys digests by id
+ * ([List.associateBy], id lookups, the snapshot coverage check) and would
+ * otherwise silently collapse or miscount a repeat, so settling it here makes
+ * that unique-id invariant hold at the source. A repeat is a true duplicate: two
+ * byte-identical key-less entries, or two that share a device key the store
+ * treats as one item. Keeping the first is a deliberate choice of representative;
+ * the id-keyed maps would keep the last, but for byte-identical entries the two
+ * are the same, so it differs only for a repeated device key.
+ */
+private fun List<Digest>.distinctById(): List<Digest> {
+    val seen = HashSet<String>()
+    return filter { seen.add(it.id) }
+}
 
 private val PAGE_IN_PATH = Regex("[#?&]page=(\\d+)", RegexOption.IGNORE_CASE)
 

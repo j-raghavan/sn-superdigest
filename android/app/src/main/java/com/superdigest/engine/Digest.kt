@@ -37,9 +37,10 @@ data class Provenance(
 /**
  * A single normalized digest: the captured text and comment plus its
  * provenance. [id] is the backup's stable per-digest key (its
- * knowledgeBaseUniqueAttribute), with the creation time as a fallback when that
- * is blank. Times are epoch milliseconds. Everything downstream reads this
- * record, never the backup's own shape.
+ * knowledgeBaseUniqueAttribute); when that is blank the importer derives a
+ * stable id from the entry's own content instead, so two digests never share an
+ * id (everything downstream keys by it). Times are epoch milliseconds.
+ * Everything downstream reads this record, never the backup's own shape.
  */
 data class Digest(
     val id: String,
