@@ -238,6 +238,16 @@ class DigestEngineTest {
         )
 
     @Test
+    fun loadKeepsOneDigestPerIdSoBothSourcesAgree() {
+        // The .snbak importer and the live provider both reach load(); a repeated id
+        // (two rows the store treats as one) collapses to a single digest here, so
+        // the two load paths report the same count. First occurrence wins.
+        val engine = DigestEngine().apply { load(listOf(digest("1", "alpha"), digest("1", "beta"))) }
+        assertEquals(1, engine.all().size)
+        assertEquals("alpha", engine.all().first().text)
+    }
+
+    @Test
     fun aClusterSnapshotRestoresTheThemesSoARelaunchSkipsClustering() {
         val digests =
             listOf(

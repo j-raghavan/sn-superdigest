@@ -193,7 +193,9 @@ class SuperDigestEngineModule(
             val outcome = engine.load(digests)
             val snapshotHit = restoreClusterSnapshot()
             logRefreshTrace(outcome, snapshotHit)
-            promise.resolve(digests.size)
+            // The engine's count, not the raw row count: load collapses any repeated
+            // id, so this matches what a backup import of the same data would report.
+            promise.resolve(outcome.digestCount)
         } catch (error: SecurityException) {
             promise.reject(ERR_PROVIDER, error)
         } catch (error: IllegalArgumentException) {

@@ -100,7 +100,12 @@ class DigestEngine {
      * and the live Digest provider both end here, so everything downstream reads
      * one normalized model whatever the source.
      */
-    fun load(digests: List<Digest>): LoadOutcome {
+    fun load(incoming: List<Digest>): LoadOutcome {
+        // Collapse any repeated id to a single digest before anything else, so the
+        // two sources that reach this seam agree on the count and nothing downstream
+        // is handed a duplicate id (the backup importer returns one digest per entry
+        // and the live provider one per row, so either can carry a repeat).
+        val digests = incoming.distinctById()
         // Structural equality over the data-class digests is the one test for
         // "unchanged", content and order included, so a reload of the identical
         // collection skips the costly index, similarity and clustering rebuild

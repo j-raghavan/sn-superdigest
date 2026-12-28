@@ -163,43 +163,30 @@ class BackupImporterTest {
     }
 
     @Test
-    fun aDifferenceInAnyFieldYieldsADifferentSyntheticId() {
-        // The fallback id reflects the whole entry, so a changed comment (same
-        // content and time) is a different digest, not a collision.
+    fun theSyntheticIdSurvivesACommentOrTimestampEdit() {
+        // A key-less digest's id must not change when the user edits its comment or
+        // the store bumps its modification time, or any link made on it resets. Only
+        // the content, creation time and source go into the id, not those fields.
         fun idFor(entry: String) = importer.import(snbak("knowledge.json" to json("[$entry]")))[0].id
-        val a = idFor("""{"content":"x","commentStr":"one","creationTime":9,"commentHandwriteName":"pen.mark"}""")
-        val b = idFor("""{"content":"x","commentStr":"two","creationTime":9}""")
-        assertNotEquals(a, b)
-    }
-
-    @Test
-    fun coalescesByteIdenticalDuplicateEntries() {
-        // Two identical entries with no device key are the same highlight exported
-        // twice; they share a synthetic id and are kept once.
-        val one = """{"content":"same","commentStr":"c","creationTime":5}"""
-        val backup = snbak("knowledge.json" to json("[$one,$one]"))
-        assertEquals(1, importer.import(backup).size)
-    }
-
-    @Test
-    fun keepsIdsUniqueEvenIfADeviceKeyRepeats() {
-        // A device key the backup repeats is treated as one item: the first wins,
-        // so the ids the engine keys by stay unique.
-        val backup =
-            snbak(
-                "knowledge.json" to
-                    json(
-                        """
-                        [
-                          {"content":"keep","knowledgeBaseUniqueAttribute":"dup"},
-                          {"content":"drop","knowledgeBaseUniqueAttribute":"dup"}
-                        ]
-                        """.trimIndent(),
-                    ),
+        val before = idFor("""{"content":"passage","creationTime":7,"sourcePath":"Doc/A.pdf"}""")
+        val afterEdit =
+            idFor(
+                """
+                {"content":"passage","creationTime":7,"sourcePath":"Doc/A.pdf",
+                 "commentStr":"a new note","lastModifiedTime":99,"commentHandwriteName":"ink.mark"}
+                """.trimIndent(),
             )
-        val digests = importer.import(backup)
-        assertEquals(1, digests.size)
-        assertEquals("keep", digests[0].text)
+        assertEquals(before, afterEdit)
+    }
+
+    @Test
+    fun theSyntheticIdChangesWithContentOrSource() {
+        // The stable fields still separate genuinely different digests.
+        fun idFor(entry: String) = importer.import(snbak("knowledge.json" to json("[$entry]")))[0].id
+        val base = idFor("""{"content":"x","creationTime":7,"sourcePath":"Doc/A.pdf","sourcePage":"3"}""")
+        assertNotEquals(base, idFor("""{"content":"y","creationTime":7,"sourcePath":"Doc/A.pdf","sourcePage":"3"}"""))
+        assertNotEquals(base, idFor("""{"content":"x","creationTime":7,"sourcePath":"Doc/B.pdf","sourcePage":"3"}"""))
+        assertNotEquals(base, idFor("""{"content":"x","creationTime":7,"sourcePath":"Doc/A.pdf","sourcePage":"4"}"""))
     }
 
     @Test

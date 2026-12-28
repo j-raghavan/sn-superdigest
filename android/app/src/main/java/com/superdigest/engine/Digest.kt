@@ -37,10 +37,12 @@ data class Provenance(
 /**
  * A single normalized digest: the captured text and comment plus its
  * provenance. [id] is the backup's stable per-digest key (its
- * knowledgeBaseUniqueAttribute); when that is blank the importer derives a
- * stable id from the entry's own content instead, so two digests never share an
- * id (everything downstream keys by it). Times are epoch milliseconds.
- * Everything downstream reads this record, never the backup's own shape.
+ * knowledgeBaseUniqueAttribute); when that is blank the importer derives a stable
+ * id from the entry's content, creation time and source, chosen so editing the
+ * comment or bumping the modification time does not change it. The engine
+ * collapses any repeated id on load, so everything downstream can key by it.
+ * Times are epoch milliseconds. Everything downstream reads this record, never
+ * the backup's own shape.
  */
 data class Digest(
     val id: String,
@@ -51,6 +53,20 @@ data class Digest(
     val modifiedAt: Long,
     val hasHandwriting: Boolean,
 )
+
+/**
+ * The digests with each id kept once, first occurrence wins. [DigestEngine.load]
+ * applies this to every set it is given, so the two sources that reach it (the
+ * `.snbak` importer and the live Digest provider) agree on the count and never
+ * hand a repeated id to the id-keyed structures downstream ([List.associateBy],
+ * id lookups, the snapshot coverage check). A repeat is a true duplicate: two
+ * entries identical in the fields a key-less id is built from, or two that share
+ * a device key the store treats as one item.
+ */
+internal fun List<Digest>.distinctById(): List<Digest> {
+    val seen = HashSet<String>()
+    return filter { seen.add(it.id) }
+}
 
 /**
  * The display name shown when a source path yields no name of its own. A
