@@ -238,13 +238,19 @@ class DigestEngineTest {
         )
 
     @Test
-    fun loadKeepsOneDigestPerIdSoBothSourcesAgree() {
-        // The .snbak importer and the live provider both reach load(); a repeated id
-        // (two rows the store treats as one) collapses to a single digest here, so
-        // the two load paths report the same count. First occurrence wins.
-        val engine = DigestEngine().apply { load(listOf(digest("1", "alpha"), digest("1", "beta"))) }
-        assertEquals(1, engine.all().size)
-        assertEquals("alpha", engine.all().first().text)
+    fun loadCollapsesExactDuplicatesButKeepsDistinctRecords() {
+        // load() is the seam both the .snbak importer and the live provider reach.
+        // An exact duplicate (the same row twice) collapses to one; two distinct
+        // digests that collide on an id are both kept with unique ids, so no record
+        // is lost and the id-keyed structures downstream still see unique ids.
+        val a = digest("1", "alpha")
+        val b = digest("1", "beta")
+        val c = digest("1", "gamma")
+        val engine = DigestEngine().apply { load(listOf(a, a, b, c)) }
+        val all = engine.all()
+        assertEquals(3, all.size)
+        assertEquals(setOf("alpha", "beta", "gamma"), all.map { it.text }.toSet())
+        assertEquals(3, all.map { it.id }.toSet().size)
     }
 
     @Test

@@ -39,8 +39,9 @@ data class Provenance(
  * provenance. [id] is the backup's stable per-digest key (its
  * knowledgeBaseUniqueAttribute); when that is blank the importer derives a stable
  * id from the entry's content, creation time and source, chosen so editing the
- * comment or bumping the modification time does not change it. The engine
- * collapses any repeated id on load, so everything downstream can key by it.
+ * comment or bumping the modification time does not change it. The engine gives
+ * every digest a unique id on load (collapsing only exact duplicates), so
+ * everything downstream can key by it.
  * Times are epoch milliseconds. Everything downstream reads this record, never
  * the backup's own shape.
  */
@@ -55,17 +56,40 @@ data class Digest(
 )
 
 /**
- * The digests with each id kept once, first occurrence wins. [DigestEngine.load]
- * applies this to every set it is given, so the two sources that reach it (the
- * `.snbak` importer and the live Digest provider) agree on the count and never
- * hand a repeated id to the id-keyed structures downstream ([List.associateBy],
- * id lookups, the snapshot coverage check). A repeat is a true duplicate: two
- * entries identical in the fields a key-less id is built from, or two that share
- * a device key the store treats as one item.
+ * The digests with a unique id each, losing no distinct record. [DigestEngine.load]
+ * applies this to every set it is given, so both sources that reach it (the
+ * `.snbak` importer and the live Digest provider) agree on the count and nothing
+ * downstream is handed a repeated id (the id-keyed structures: [List.associateBy],
+ * id lookups, the snapshot coverage check).
+ *
+ * An exact duplicate, a later digest equal to one already kept, is dropped: the
+ * same row listed twice, or one device key repeated for identical content. But two
+ * digests that share an id yet differ are both kept, the later one given a suffixed
+ * id. A key-less id allows this when two annotations sit on the same passage with
+ * the same creation time and source but different comments (the comment is left out
+ * of the id so an edit cannot change it). Dropping one there would lose an
+ * annotation from the list, search and export. The suffix is per-load, so such an
+ * ambiguous pair cannot carry a stable link decision across edits, but no record is
+ * lost, which is the safe trade when the source cannot tell the two apart.
  */
-internal fun List<Digest>.distinctById(): List<Digest> {
-    val seen = HashSet<String>()
-    return filter { seen.add(it.id) }
+internal fun List<Digest>.withUniqueIds(): List<Digest> {
+    val keptByBaseId = HashMap<String, MutableList<Digest>>()
+    val usedIds = HashSet<String>()
+    val result = mutableListOf<Digest>()
+    for (digest in this) {
+        val sameBaseId = keptByBaseId.getOrPut(digest.id) { mutableListOf() }
+        if (digest in sameBaseId) continue // an exact duplicate: drop it
+        sameBaseId.add(digest)
+        var id = digest.id
+        var suffix = 1
+        while (id in usedIds) {
+            id = "${digest.id}#$suffix"
+            suffix++
+        }
+        usedIds.add(id)
+        result.add(if (id == digest.id) digest else digest.copy(id = id))
+    }
+    return result
 }
 
 /**

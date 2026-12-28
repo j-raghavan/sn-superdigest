@@ -190,6 +190,37 @@ class BackupImporterTest {
     }
 
     @Test
+    fun twoAnnotationsOnOnePassageBothSurvive() {
+        // Two key-less annotations on the same passage, same (defaulted) creation
+        // time and source, different comments. The comment is outside the id, so they
+        // share a synthetic id, but neither may be dropped. The engine's uniqueness
+        // pass keeps both, whichever order they arrive in.
+        val backup =
+            snbak(
+                "knowledge.json" to
+                    json(
+                        """
+                        [
+                          {"content":"Same passage","commentStr":"First observation"},
+                          {"content":"Same passage","commentStr":"Second observation"}
+                        ]
+                        """.trimIndent(),
+                    ),
+            )
+        val imported = importer.import(backup)
+        assertEquals(imported[0].id, imported[1].id)
+
+        val loaded = imported.withUniqueIds()
+        assertEquals(2, loaded.size)
+        assertEquals(listOf("First observation", "Second observation"), loaded.map { it.comment })
+        assertEquals(2, loaded.map { it.id }.toSet().size)
+
+        val reversed = imported.reversed().withUniqueIds()
+        assertEquals(2, reversed.size)
+        assertEquals(setOf("First observation", "Second observation"), reversed.map { it.comment }.toSet())
+    }
+
+    @Test
     fun ignoresUnknownKeysAndFillsMissingFields() {
         val backup =
             snbak(
