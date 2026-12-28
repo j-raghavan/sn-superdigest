@@ -84,6 +84,15 @@ export default function HomeScreen(): React.JSX.Element {
   // resets on reinstall (see engine.helpSeen). Resolved once on mount.
   const pluginDir = useRef<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The latest active query, read by refresh so it can re-run an in-progress
+  // search against freshly reloaded digests without taking query as a dependency
+  // (which would re-fire the mount effect on every keystroke). runSearch itself is
+  // stable, so refresh can depend on it directly.
+  const queryRef = useRef('');
+  // The signature of the theme currently open (null when the user is not on a
+  // theme page), read by loadThemes so a reload keeps the user on the same theme
+  // by signature rather than by a position that reclustering can shuffle.
+  const activeThemeSigRef = useRef<string | null>(null);
 
   // Reading the digests is fast; turning them into themes is the slow
   // clustering pass. So load them separately: show the digests the moment they
@@ -96,30 +105,103 @@ export default function HomeScreen(): React.JSX.Element {
   const loadThemes = useCallback(async () => {
     setThemesLoading(true);
     try {
-      setThemes(await engine.themes());
+      const next = await engine.themes();
+      setThemes(next);
+      // If a theme page is open, keep the user on that theme by signature: the
+      // selection is stored as a position (theme-N), so a reclustered order would
+      // otherwise silently open a different theme under the same index, where a
+      // rename or pin would hit the wrong one. If the theme is gone, fall back to
+      // the Themes index rather than a stale or wrong page.
+      const signature = activeThemeSigRef.current;
+      if (signature !== null) {
+        const index = next.findIndex(theme => theme.signature === signature);
+        setSelected(index >= 0 ? `theme-${index}` : THEMES);
+      }
     } finally {
       setThemesLoading(false);
     }
   }, []);
 
-  const refresh = useCallback(async () => {
-    setBusy(true);
-    try {
-      await engine.refresh();
-    } catch {
-      // Live provider unavailable (older firmware, or permission withheld):
-      // keep whatever is loaded and let the user import a backup instead.
-    } finally {
-      await loadDigests();
-      setBusy(false);
-    }
-    // Not awaited: the list is already on screen, so clustering fills the themes
-    // in afterward instead of blocking the launch.
-    loadThemes();
-  }, [loadDigests, loadThemes]);
+  // The actual search: run the query, show its results, and remember it (newest
+  // first, de-duplicated, capped) so it can be offered again. Declared before
+  // refresh so refresh can re-run it; stable (no deps), so it does not re-fire the
+  // mount effect.
+  const runSearch = useCallback(async (text: string) => {
+    const trimmed = text.trim();
+    setResults(await engine.search(trimmed));
+    setRecent(prev =>
+      [trimmed, ...prev.filter(entry => entry !== trimmed)].slice(
+        0,
+        RECENT_MAX,
+      ),
+    );
+  }, []);
+
+  // manual is true only when the user asked for the refresh (More > Refresh), so
+  // the automatic one on mount stays silent while a tap always says what happened:
+  // the live provider can be unavailable (older firmware, or permission withheld),
+  // and without a word a tap on a still e-ink screen reads as broken.
+  const refresh = useCallback(
+    async (manual = false) => {
+      setBusy(true);
+      let failed = false;
+      let count = 0;
+      let listReloaded = false;
+      try {
+        count = await engine.refresh();
+      } catch {
+        // Live provider unavailable (older firmware, or permission withheld):
+        // fall through and still show whatever the engine holds.
+        failed = true;
+      }
+      try {
+        // Always sync the list to the engine's current records, success or
+        // failure: on a failed live read the engine still holds the last good
+        // load or an imported backup, so a fresh mount must not fall back to an
+        // empty "No digests yet".
+        await loadDigests();
+        listReloaded = true;
+      } catch {
+        // Could not read the list from the engine: keep what is on screen.
+        failed = true;
+      } finally {
+        setBusy(false);
+      }
+      if (manual) {
+        setNotice(
+          failed
+            ? "Couldn't refresh. Showing your loaded digests."
+            : `Refreshed. ${count} digest${count === 1 ? '' : 's'}.`,
+        );
+      }
+      // Themes and any active search follow only once the displayed list has
+      // reloaded, so the browse list, the themes and the search results never
+      // show different generations of data. loadThemes is not awaited: clustering
+      // fills in afterward instead of blocking.
+      if (listReloaded) {
+        loadThemes();
+        if (queryRef.current.trim() !== '') {
+          runSearch(queryRef.current);
+        }
+      }
+    },
+    [loadDigests, loadThemes, runSearch],
+  );
 
   useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  // Keep queryRef in step with the live query (see its declaration for why).
+  useEffect(() => {
+    queryRef.current = query;
+  }, [query]);
+
+  // The user-driven refresh, from the More menu: close the menu and refresh with
+  // feedback. Distinct from the silent automatic refresh on mount.
+  const onRefresh = useCallback(() => {
+    setMenuOpen(false);
+    refresh(true);
   }, [refresh]);
 
   // Follow the engine's progress through a load, so the loading overlay can show
@@ -257,19 +339,6 @@ export default function HomeScreen(): React.JSX.Element {
     [reselectBySignature],
   );
 
-  // The actual search: run the query, show its results, and remember it (newest
-  // first, de-duplicated, capped) so it can be offered again.
-  const runSearch = useCallback(async (text: string) => {
-    const trimmed = text.trim();
-    setResults(await engine.search(trimmed));
-    setRecent(prev =>
-      [trimmed, ...prev.filter(entry => entry !== trimmed)].slice(
-        0,
-        RECENT_MAX,
-      ),
-    );
-  }, []);
-
   // A keystroke updates the box at once but defers the search, so holding a key
   // or typing fast does not refresh the e-ink screen on every character.
   const onSearch = useCallback(
@@ -325,6 +394,11 @@ export default function HomeScreen(): React.JSX.Element {
     const match = /^theme-(\d+)$/.exec(selected);
     return match ? themes[Number(match[1])] : undefined;
   }, [selected, themes]);
+  // Keep the ref loadThemes reads in step with the open theme's signature, so a
+  // reload can re-find it by signature without loadThemes depending on state.
+  useEffect(() => {
+    activeThemeSigRef.current = activeTheme?.signature ?? null;
+  }, [activeTheme]);
   // A theme page highlights the Themes tab it was opened from.
   const railKey = selected.startsWith('theme-') ? THEMES : selected;
 
@@ -363,6 +437,12 @@ export default function HomeScreen(): React.JSX.Element {
       ) : null}
       {menuOpen ? (
         <View style={styles.menu} testID="superdigest-menu">
+          <Pressable
+            testID="superdigest-refresh"
+            onPress={onRefresh}
+            disabled={busy}>
+            <Text style={styles.menuItem}>Refresh</Text>
+          </Pressable>
           <Pressable
             testID="superdigest-import"
             onPress={onImport}

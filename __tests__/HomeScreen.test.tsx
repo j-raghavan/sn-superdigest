@@ -214,6 +214,183 @@ test('when the live provider is unavailable it still renders for a backup import
   );
 });
 
+test('manual refresh from the menu reloads and confirms with a count', async () => {
+  mockRefresh.mockResolvedValue(3);
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+
+  // The automatic refresh on mount is silent: no notice until the user taps.
+  expect(textOf(renderer.toJSON())).not.toContain('Refreshed');
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+  expect(textOf(renderer.toJSON())).toContain('Refreshed. 3 digests.');
+
+  // A single digest reads in the singular.
+  mockRefresh.mockResolvedValue(1);
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+  expect(textOf(renderer.toJSON())).toContain('Refreshed. 1 digest.');
+
+  // With no active search, a refresh does not run one.
+  expect(mockSearch).not.toHaveBeenCalled();
+});
+
+test('manual refresh failure tells the user and keeps the loaded digests', async () => {
+  // First load succeeds, so there are digests on screen...
+  mockRefresh.mockResolvedValueOnce(1);
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+  expect(textOf(renderer.toJSON())).toContain('a note');
+
+  // ...then the live provider fails on a manual refresh.
+  mockRefresh.mockRejectedValue(new Error('provider unavailable'));
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain("Couldn't refresh. Showing your loaded digests.");
+  // On a failed live read the list still falls back to the engine's records, so
+  // engine.all() ran again and the loaded digests stay on screen.
+  expect(mockAll).toHaveBeenCalledTimes(2);
+  expect(content).toContain('a note');
+});
+
+test('a failed live read on mount still shows the digests the engine holds', async () => {
+  // A fresh mount starts with an empty list; if the live provider rejects but the
+  // engine already holds an imported backup, the list must fall back to it rather
+  // than show the empty state.
+  mockRefresh.mockRejectedValue(new Error('provider unavailable'));
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'a backed-up note', type: 'NOTE'}),
+  ]);
+  const renderer = await render();
+
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('a backed-up note');
+  expect(content).not.toContain('No digests yet');
+});
+
+test('a reload failure clears busy, reports failure, and leaves themes and search untouched', async () => {
+  // The live read succeeds but reloading the All list throws: the screen must not
+  // be left stuck on the loading overlay, and themes and the active search must
+  // keep their previous generation rather than following the newer engine.
+  mockRefresh.mockResolvedValue(2);
+  mockThemes.mockResolvedValue([themeFixture({})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'deep work is valuable'}), score: 1},
+  ]);
+  // Mount reads the list once; the manual refresh's reload then fails.
+  mockAll
+    .mockResolvedValueOnce([
+      makeDigest({id: '1', text: 'deep work is valuable', type: 'NOTE'}),
+    ])
+    .mockRejectedValue(new Error('read failed'));
+  const renderer = await render();
+  await type(renderer, 'deep');
+  expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain("Couldn't refresh. Showing your loaded digests.");
+  expect(content).not.toContain('Working...');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-loading'}),
+  ).toHaveLength(0);
+  // The reload failed, so themes and the active search were not re-read.
+  expect(mockThemes).toHaveBeenCalledTimes(1);
+  expect(mockSearch).toHaveBeenCalledTimes(1);
+});
+
+test('a refresh re-runs the active search so new matches appear', async () => {
+  mockRefresh.mockResolvedValue(1);
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'alpha one', type: 'NOTE'}),
+  ]);
+  // The first search finds only the first digest.
+  mockSearch.mockResolvedValueOnce([
+    {digest: makeDigest({id: '1', text: 'alpha one', type: 'NOTE'}), score: 1},
+  ]);
+  const renderer = await render();
+
+  await type(renderer, 'alpha');
+  expect(textOf(renderer.toJSON())).toContain('alpha one');
+  expect(textOf(renderer.toJSON())).not.toContain('alpha two');
+
+  // After a refresh, the same query now matches a newly added digest.
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'alpha one', type: 'NOTE'}), score: 1},
+    {digest: makeDigest({id: '2', text: 'alpha two', type: 'NOTE'}), score: 1},
+  ]);
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  expect(mockSearch).toHaveBeenLastCalledWith('alpha');
+  expect(textOf(renderer.toJSON())).toContain('alpha two');
+});
+
+test('refreshing inside a theme keeps the user on that theme when the order changes', async () => {
+  const focus = themeFixture({
+    label: 'Focus',
+    signature: 'sig-focus',
+    members: [makeDigest({id: '1', text: 'deep work is valuable'})],
+  });
+  const garden = themeFixture({
+    label: 'Garden',
+    signature: 'sig-garden',
+    members: [makeDigest({id: '2', text: 'tomato planting tips'})],
+  });
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable'}),
+    makeDigest({id: '2', text: 'tomato planting tips'}),
+  ]);
+  // Mount sees Focus first; the refresh returns the two themes swapped.
+  mockThemes.mockResolvedValueOnce([focus, garden]).mockResolvedValue([garden, focus]);
+  const renderer = await render();
+  await openTheme(renderer, 0);
+  expect(textOf(renderer.toJSON())).toContain('deep work is valuable');
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  // Focus is now at index 1, but the user stays on Focus by signature, not on the
+  // theme that slid into the old index.
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('deep work is valuable');
+  expect(content).not.toContain('tomato planting tips');
+});
+
+test('refreshing inside a theme that disappears returns to the Themes list', async () => {
+  const focus = themeFixture({
+    label: 'Focus',
+    signature: 'sig-focus',
+    members: [makeDigest({id: '1', text: 'deep work is valuable'})],
+  });
+  const garden = themeFixture({
+    label: 'Garden',
+    signature: 'sig-garden',
+    members: [makeDigest({id: '2', text: 'tomato planting tips'})],
+  });
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  // Mount has Focus; after the refresh Focus is gone.
+  mockThemes.mockResolvedValueOnce([focus, garden]).mockResolvedValue([garden]);
+  const renderer = await render();
+  await openTheme(renderer, 0);
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  // Focus vanished, so we land on the Themes index (its rows), not a theme page.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-controls'}),
+  ).toHaveLength(0);
+  expect(
+    renderer.root.findByProps({testID: 'superdigest-theme-row-0'}),
+  ).toBeTruthy();
+});
+
 test('lists imported digests grouped by category with provenance', async () => {
   mockAll.mockResolvedValue([
     makeDigest({

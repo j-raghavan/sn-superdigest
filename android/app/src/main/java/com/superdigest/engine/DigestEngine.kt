@@ -58,6 +58,25 @@ class DigestEngine {
         val digestCount: Int,
     )
 
+    /**
+     * What a [load] did, for the bridge's diagnostic trace only (never for UI
+     * logic): how many digests are now held, whether the load rebuilt the index
+     * and similarity model (false when the identical collection was reloaded and
+     * the work was skipped), and whether the same ids came back in a different
+     * order. That last flag is strictly an id-order change: a provider returning
+     * the same rows with an unstable sort (tied modification times with no
+     * tie-breaker) causes it, but so does a legitimate re-sort, such as an edited
+     * digest moving up a newest-first list, so it does not by itself prove a
+     * tied-timestamp cause. A device trace uses it as a lead, then confirms the
+     * records were otherwise unchanged before blaming the sort. Counts and
+     * booleans only, so a line logged from it carries no digest text.
+     */
+    data class LoadOutcome(
+        val digestCount: Int,
+        val rebuilt: Boolean,
+        val orderChanged: Boolean,
+    )
+
     fun status(): Status = Status(version = SCHEMA_VERSION, digestCount = digests.size)
 
     /** Route progress updates to [listener] (null to stop); set once by the bridge. */
@@ -81,7 +100,7 @@ class DigestEngine {
      * and the live Digest provider both end here, so everything downstream reads
      * one normalized model whatever the source.
      */
-    fun load(digests: List<Digest>) {
+    fun load(digests: List<Digest>): LoadOutcome {
         // Structural equality over the data-class digests is the one test for
         // "unchanged", content and order included, so a reload of the identical
         // collection skips the costly index, similarity and clustering rebuild
@@ -89,7 +108,12 @@ class DigestEngine {
         // reorder, which the order-dependent clusterer treats as different) does
         // rebuild. A copy is stored so a caller mutating its list later cannot make
         // this comparison lie.
-        if (hasLoaded && this.digests == digests) return
+        if (hasLoaded && this.digests == digests) {
+            return LoadOutcome(digestCount = this.digests.size, rebuilt = false, orderChanged = false)
+        }
+        // Worked out before the swap, while this.digests is still the old set: the
+        // reason the rebuild is happening, for the trace (not for any decision).
+        val orderChanged = isReorderOf(this.digests, digests)
         progress?.onProgress(Progress(ProgressPhase.READING, 0, 0))
         this.digests = digests.toList()
         index = DigestIndex(this.digests)
@@ -98,6 +122,24 @@ class DigestEngine {
         clusterCache = emptyList()
         clustersPersisted = true
         hasLoaded = true
+        return LoadOutcome(digestCount = this.digests.size, rebuilt = true, orderChanged = orderChanged)
+    }
+
+    // True when [incoming] holds the same digest ids as [previous] (the same
+    // multiset) but in a different order. Strictly an id-order change, not a claim
+    // about why: an unstable provider sort produces it, but so does a legitimate
+    // re-sort (an edited digest moving up a newest-first list), and a combined
+    // reorder-and-edit also reads as a reorder. A first load (empty previous), an
+    // add and a removal are all not reorders. The trace treats it as a lead to the
+    // tied-timestamp reshuffle, not a proof of it.
+    private fun isReorderOf(
+        previous: List<Digest>,
+        incoming: List<Digest>,
+    ): Boolean {
+        if (previous.size != incoming.size || previous.isEmpty()) return false
+        val previousIds = previous.map { it.id }
+        val incomingIds = incoming.map { it.id }
+        return previousIds != incomingIds && previousIds.sorted() == incomingIds.sorted()
     }
 
     /** The digests currently held, in import order. */
