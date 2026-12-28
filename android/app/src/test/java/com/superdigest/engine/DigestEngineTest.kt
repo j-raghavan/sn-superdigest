@@ -2,6 +2,7 @@ package com.superdigest.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -130,6 +131,80 @@ class DigestEngineTest {
 
         assertNotSame(first, engine.clusters())
         assertEquals(listOf("2", "1"), engine.all().map { it.id })
+    }
+
+    // Two digests that share a modification time, as the live Knowledge provider
+    // can return: its sort (last_modified_time DESC) has no tie-breaker, so the
+    // order of rows last touched in the same instant is not guaranteed from one
+    // query to the next. The reader who saw a full rebuild after 30 minutes with
+    // nothing added would hit exactly this if a tied pair came back swapped. The
+    // paired tests below pin the engine's response so a device trace can be read
+    // against a known baseline.
+    private fun tiedPair(): Pair<Digest, Digest> {
+        val tied = 1_700_000_000_000L
+        val a = digest("1", "alpha beta gamma").copy(createdAt = tied, modifiedAt = tied)
+        val b = digest("2", "delta epsilon zeta").copy(createdAt = tied, modifiedAt = tied)
+        return a to b
+    }
+
+    @Test
+    fun aSecondLoadOfTheSameTiedTimestampRowsInOrderSkipsTheRebuild() {
+        // The control: nothing changed, not even order, so the load must skip the
+        // index and similarity rebuild, keep the memoized clusters, and leave the
+        // snapshot key untouched.
+        val (a, b) = tiedPair()
+        val engine = DigestEngine()
+        engine.load(listOf(a, b))
+        val clusters = engine.clusters()
+        val key = engine.clusterKey()
+
+        val outcome = engine.load(listOf(a, b))
+
+        assertFalse(outcome.rebuilt)
+        assertFalse(outcome.orderChanged)
+        assertEquals(2, outcome.digestCount)
+        assertSame(clusters, engine.clusters())
+        assertEquals(key, engine.clusterKey())
+    }
+
+    @Test
+    fun swappingTiedTimestampRowsRebuildsAndChangesTheSnapshotKeyEvenIfTheClustersMatch() {
+        // The experiment: the same two records, same modification time, come back
+        // in the other order. The engine must rebuild (it compares ordered lists)
+        // and the snapshot key must change (its fingerprint is order-sensitive, so
+        // a stale snapshot is rejected rather than reused across orders the
+        // clusterer treats as different). The clusters themselves may legitimately
+        // be identical for so small a pair, so that is deliberately not asserted:
+        // what a trace sees is the rebuild and the key change, and those are pinned.
+        val (a, b) = tiedPair()
+        val engine = DigestEngine()
+        engine.load(listOf(a, b))
+        val clusters = engine.clusters()
+        val key = engine.clusterKey()
+
+        val outcome = engine.load(listOf(b, a))
+
+        assertTrue(outcome.rebuilt)
+        assertTrue(outcome.orderChanged)
+        assertEquals(2, outcome.digestCount)
+        assertNotSame(clusters, engine.clusters())
+        assertNotEquals(key, engine.clusterKey())
+        assertEquals(listOf("2", "1"), engine.all().map { it.id })
+    }
+
+    @Test
+    fun anInPlaceEditRebuildsButIsNotReportedAsAReorder() {
+        // A guard that orderChanged names a reorder specifically: editing a
+        // digest's text in place rebuilds but keeps the order, so a trace can tell
+        // "the provider reshuffled tied rows" from "a digest actually changed".
+        val (a, b) = tiedPair()
+        val engine = DigestEngine()
+        engine.load(listOf(a, b))
+
+        val outcome = engine.load(listOf(a.copy(text = "alpha beta gamma delta"), b))
+
+        assertTrue(outcome.rebuilt)
+        assertFalse(outcome.orderChanged)
     }
 
     private fun digest(

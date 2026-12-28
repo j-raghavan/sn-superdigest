@@ -1,5 +1,6 @@
 package com.superdigest.bridge
 
+import android.util.Log
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -88,9 +89,9 @@ class SuperDigestEngineModule(
      * power loss, is rejected and deleted so the next themes() call rebuilds and
      * resaves. Called right after a load, when the current digests are known.
      */
-    private fun restoreClusterSnapshot() {
+    private fun restoreClusterSnapshot(): Boolean {
         val file = File(reactApplicationContext.filesDir, CLUSTERS_FILE)
-        if (!file.exists()) return
+        if (!file.exists()) return false
         val ok =
             try {
                 engine.restoreClusters(file.readText())
@@ -98,6 +99,29 @@ class SuperDigestEngineModule(
                 false
             }
         if (!ok) file.delete()
+        return ok
+    }
+
+    /**
+     * One diagnostic line per live refresh, counts and outcomes only and never any
+     * digest text, so an on-device trace can tell a cold reopen (a fresh engine
+     * instance, so always a rebuild) from an unexpected rebuild in a still-running
+     * engine, and can name the cause: whether the same records merely arrived in a
+     * different order (the tied-timestamp sort), and whether the saved themes were
+     * reused so clustering was skipped. See docs/diagnostics/phase0-reindex-trace.md.
+     * In Phase 0 every refresh is the automatic one on mount; a manual Refresh will
+     * add its own trigger field when that button lands.
+     */
+    private fun logRefreshTrace(
+        outcome: DigestEngine.LoadOutcome,
+        snapshotHit: Boolean,
+    ) {
+        Log.i(
+            TRACE_TAG,
+            "refresh engine=${Integer.toHexString(System.identityHashCode(engine))} " +
+                "count=${outcome.digestCount} rebuilt=${outcome.rebuilt} " +
+                "orderChanged=${outcome.orderChanged} snapshotHit=$snapshotHit",
+        )
     }
 
     /**
@@ -160,8 +184,9 @@ class SuperDigestEngineModule(
     fun refresh(promise: Promise) {
         try {
             val digests = KnowledgeProvider.read(reactApplicationContext.contentResolver)
-            engine.load(digests)
-            restoreClusterSnapshot()
+            val outcome = engine.load(digests)
+            val snapshotHit = restoreClusterSnapshot()
+            logRefreshTrace(outcome, snapshotHit)
             promise.resolve(digests.size)
         } catch (error: SecurityException) {
             promise.reject(ERR_PROVIDER, error)
@@ -399,6 +424,11 @@ class SuperDigestEngineModule(
     companion object {
         const val NAME = "SuperDigestEngine"
         const val PROGRESS_EVENT = "SuperDigestProgress"
+
+        // The logcat tag the refresh trace carries. It shares the SUPERDIGEST stem
+        // with the JS side's TAG ("[SUPERDIGEST]") in src/diagnostics/log.ts, so
+        // `adb logcat | grep SUPERDIGEST` catches both the native and the JS lines.
+        private const val TRACE_TAG = "SUPERDIGEST"
         private const val LINKS_FILE = "link-decisions.json"
         private const val THEMES_FILE = "theme-decisions.json"
         private const val CLUSTERS_FILE = "cluster-snapshot.json"
