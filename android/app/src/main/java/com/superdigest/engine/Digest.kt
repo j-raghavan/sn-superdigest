@@ -1,5 +1,8 @@
 package com.superdigest.engine
 
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+
 /**
  * Where a digest was captured from, taken from `sourceType` in the backup's
  * knowledge.json. The numeric codes are the device's; [UNKNOWN] keeps an
@@ -63,33 +66,68 @@ data class Digest(
  * id lookups, the snapshot coverage check).
  *
  * An exact duplicate, a later digest equal to one already kept, is dropped: the
- * same row listed twice, or one device key repeated for identical content. But two
- * digests that share an id yet differ are both kept, the later one given a suffixed
- * id. A key-less id allows this when two annotations sit on the same passage with
- * the same creation time and source but different comments (the comment is left out
- * of the id so an edit cannot change it). Dropping one there would lose an
- * annotation from the list, search and export. The suffix is per-load, so such an
- * ambiguous pair cannot carry a stable link decision across edits, but no record is
- * lost, which is the safe trade when the source cannot tell the two apart.
+ * same row listed twice, or one device key repeated for identical content. When two
+ * distinct digests share an id, which a key-less id allows for two annotations on
+ * one passage (same content, creation time and source, different comments), neither
+ * keeps the bare id: each takes a content-derived id instead. That id is derived
+ * from the digest alone, not its position, so a provider reorder cannot move one
+ * annotation's id, and the link saved under it, onto the other. It does change when
+ * the annotation is edited, which leaves an edited ambiguous pair's decision
+ * unresolved rather than silently misattributed; both annotations stay visible
+ * either way.
  */
 internal fun List<Digest>.withUniqueIds(): List<Digest> {
-    val keptByBaseId = HashMap<String, MutableList<Digest>>()
-    val usedIds = HashSet<String>()
-    val result = mutableListOf<Digest>()
-    for (digest in this) {
-        val sameBaseId = keptByBaseId.getOrPut(digest.id) { mutableListOf() }
-        if (digest in sameBaseId) continue // an exact duplicate: drop it
-        sameBaseId.add(digest)
-        var id = digest.id
-        var suffix = 1
-        while (id in usedIds) {
-            id = "${digest.id}#$suffix"
-            suffix++
-        }
-        usedIds.add(id)
-        result.add(if (id == digest.id) digest else digest.copy(id = id))
+    val seen = HashSet<Digest>()
+    val deduped = filter { seen.add(it) }
+    val distinctPerBaseId = deduped.groupingBy { it.id }.eachCount()
+    return deduped.map { digest ->
+        if (distinctPerBaseId.getValue(digest.id) == 1) digest else digest.copy(id = digest.ambiguousId())
     }
-    return result
+}
+
+/**
+ * A content-derived id for a digest that shares its base id with another distinct
+ * digest. Hashing the whole digest (every field, length-prefixed) makes it unique
+ * among the colliding pair and the same whatever order they load in, and the "#"
+ * marker keeps it clear of the base id's own namespace.
+ */
+private fun Digest.ambiguousId(): String =
+    "$id#" +
+        stableHash(
+            text,
+            comment,
+            provenance.type.name,
+            provenance.path,
+            provenance.page,
+            provenance.documentName,
+            createdAt.toString(),
+            modifiedAt.toString(),
+            if (hasHandwriting) "1" else "0",
+        ).take(IDENTITY_HASH_HEX_LENGTH)
+
+/** Hex characters kept from an identity hash: 128 bits, far past any collision risk. */
+internal const val IDENTITY_HASH_HEX_LENGTH = 32
+
+/**
+ * A length-prefixed SHA-256 over [fields], as hex. Each field is tagged present or
+ * null and, when present, its byte length precedes its bytes, so no field bleeds
+ * into the next and null stays distinct from any string, an empty one included. The
+ * technique DigestEngine's content fingerprint uses, shared by the places that
+ * derive an id from a digest's fields.
+ */
+internal fun stableHash(vararg fields: String?): String {
+    val sha = MessageDigest.getInstance("SHA-256")
+    for (field in fields) {
+        if (field == null) {
+            sha.update(0.toByte())
+        } else {
+            sha.update(1.toByte())
+            val bytes = field.toByteArray(Charsets.UTF_8)
+            sha.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+            sha.update(bytes)
+        }
+    }
+    return sha.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
 
 /**

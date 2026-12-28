@@ -3,8 +3,6 @@ package com.superdigest.engine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
-import java.nio.ByteBuffer
-import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
@@ -104,56 +102,29 @@ internal fun KnowledgeEntry.toDigest(): Digest =
         hasHandwriting = !commentHandwriteName.isNullOrEmpty(),
     )
 
-/** Hex characters kept from the fallback id hash: 128 bits, far past any collision risk. */
-private const val ID_HASH_HEX_LENGTH = 32
-
 /**
  * A stable id for a digest whose backup carries no knowledgeBaseUniqueAttribute.
  * The device's own key is always preferred; this only stands in for entries that
  * lack one (older exports, some manual notes). The previous fallback, the
  * creationTime alone, collided: two such digests captured in the same
  * millisecond shared an id, and every entry with no creationTime collapsed onto
- * "0". This hashes the entry's identity instead, each field length-prefixed like
- * DigestEngine's content fingerprint so no field can bleed into the next.
+ * "0". This hashes the entry's identity instead ([stableHash] length-prefixes
+ * each field so none can bleed into the next).
  *
  * Only fields an edit does not touch go into the hash: the content, when it was
  * created, and where it came from (source type, path and page). The comment, the
- * handwriting mark and the last-modified time are deliberately left out, because a key-less
+ * handwriting mark and the last-modified time are left out, because a key-less
  * digest's id has to survive the user editing its comment or the store bumping
  * its modification time; folding those in would re-id the digest on every edit
  * and drop any link made on it. Content and creation time still separate two
- * distinct digests; only entries identical in all of these coincide, and the
- * engine collapses those to one on load. The "gen-" prefix keeps these clear of
- * the device key's namespace.
+ * distinct digests; when two coincide on all of these, the engine keeps both and
+ * gives them unique ids on load. The "gen-" prefix keeps these clear of the
+ * device key's namespace.
  */
-private fun KnowledgeEntry.syntheticId(): String {
-    val sha = MessageDigest.getInstance("SHA-256")
-
-    fun put(value: String) {
-        val bytes = value.toByteArray(Charsets.UTF_8)
-        sha.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
-        sha.update(bytes)
-    }
-
-    fun putNullable(value: String?) {
-        // A presence byte, so a null field and a field holding only the byte we would
-        // otherwise substitute never hash alike; length-prefixing alone cannot tell
-        // "null" from a string that happens to equal the placeholder.
-        if (value == null) {
-            sha.update(0.toByte())
-        } else {
-            sha.update(1.toByte())
-            put(value)
-        }
-    }
-    put(content)
-    put(creationTime.toString())
-    put(sourceType.toString())
-    put(sourcePath)
-    putNullable(sourcePage)
-    val hex = sha.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    return "gen-${hex.take(ID_HASH_HEX_LENGTH)}"
-}
+private fun KnowledgeEntry.syntheticId(): String =
+    "gen-" +
+        stableHash(content, creationTime.toString(), sourceType.toString(), sourcePath, sourcePage)
+            .take(IDENTITY_HASH_HEX_LENGTH)
 
 private val PAGE_IN_PATH = Regex("[#?&]page=(\\d+)", RegexOption.IGNORE_CASE)
 
