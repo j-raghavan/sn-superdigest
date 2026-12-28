@@ -125,10 +125,11 @@ class DigestEngine {
 
     // True when [incoming] holds the same digest ids as [previous] (the same
     // multiset) but in a different order: the fingerprint of a provider that
-    // returned the same records with an unstable sort, as opposed to a genuine
-    // content change, an add or a removal. Id-based on purpose, so it names the
-    // tied-timestamp reorder the live provider can produce; a first load (empty
-    // previous) and any size change are not reorders.
+    // returned the same records with an unstable sort. Id-based on purpose, so it
+    // names the tied-timestamp reorder the live provider can produce; a first load
+    // (empty previous), an add and a removal are all not reorders. It keys off ids
+    // only, so a reorder that also edited a digest's text still reads as a reorder;
+    // that is fine for the trace, which only needs the dominant cause named.
     private fun isReorderOf(
         previous: List<Digest>,
         incoming: List<Digest>,

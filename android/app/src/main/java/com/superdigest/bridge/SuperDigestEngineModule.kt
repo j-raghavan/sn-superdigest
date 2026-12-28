@@ -88,6 +88,8 @@ class SuperDigestEngineModule(
      * cost of a load). A snapshot that no longer matches, or one left corrupt by a
      * power loss, is rejected and deleted so the next themes() call rebuilds and
      * resaves. Called right after a load, when the current digests are known.
+     * Returns true when a matching snapshot was reused (so clustering is skipped),
+     * false when there was none or it was rejected.
      */
     private fun restoreClusterSnapshot(): Boolean {
         val file = File(reactApplicationContext.filesDir, CLUSTERS_FILE)
@@ -109,8 +111,9 @@ class SuperDigestEngineModule(
      * engine, and can name the cause: whether the same records merely arrived in a
      * different order (the tied-timestamp sort), and whether the saved themes were
      * reused so clustering was skipped. See docs/diagnostics/phase0-reindex-trace.md.
-     * In Phase 0 every refresh is the automatic one on mount; a manual Refresh will
-     * add its own trigger field when that button lands.
+     * The automatic refresh on mount and the manual More > Refresh both run through
+     * here and the trace does not yet distinguish them; a trigger field would need
+     * plumbing a source argument through refresh() if that distinction is wanted.
      */
     private fun logRefreshTrace(
         outcome: DigestEngine.LoadOutcome,

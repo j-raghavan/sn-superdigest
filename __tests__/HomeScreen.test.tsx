@@ -219,11 +219,11 @@ test('manual refresh from the menu reloads and confirms with a count', async () 
   mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
   const renderer = await render();
 
+  // The automatic refresh on mount is silent: no notice until the user taps.
+  expect(textOf(renderer.toJSON())).not.toContain('Refreshed');
+
   await tap(renderer, 'superdigest-more');
   await tap(renderer, 'superdigest-refresh');
-
-  // The automatic refresh on mount is silent; the manual one says what happened.
-  expect(mockRefresh).toHaveBeenCalled();
   expect(textOf(renderer.toJSON())).toContain('Refreshed. 3 digests.');
 
   // A single digest reads in the singular.
@@ -231,6 +231,9 @@ test('manual refresh from the menu reloads and confirms with a count', async () 
   await tap(renderer, 'superdigest-more');
   await tap(renderer, 'superdigest-refresh');
   expect(textOf(renderer.toJSON())).toContain('Refreshed. 1 digest.');
+
+  // With no active search, a refresh does not run one.
+  expect(mockSearch).not.toHaveBeenCalled();
 });
 
 test('manual refresh failure tells the user and keeps the loaded digests', async () => {
@@ -247,7 +250,9 @@ test('manual refresh failure tells the user and keeps the loaded digests', async
 
   const content = textOf(renderer.toJSON());
   expect(content).toContain("Couldn't refresh. Showing your loaded digests.");
-  // What was already loaded stays on screen.
+  // The list is kept, not reloaded: engine.all() ran once on the initial load and
+  // not again on the failed refresh.
+  expect(mockAll).toHaveBeenCalledTimes(1);
   expect(content).toContain('a note');
 });
 

@@ -122,10 +122,10 @@ export default function HomeScreen(): React.JSX.Element {
     );
   }, []);
 
-  // [manual] is true only when the user asked for the refresh (More > Refresh),
-  // so the automatic one on mount stays silent while a tap always says what
-  // happened: the live provider can be unavailable (older firmware, or permission
-  // withheld), and without a word a tap on a still e-ink screen reads as broken.
+  // manual is true only when the user asked for the refresh (More > Refresh), so
+  // the automatic one on mount stays silent while a tap always says what happened:
+  // the live provider can be unavailable (older firmware, or permission withheld),
+  // and without a word a tap on a still e-ink screen reads as broken.
   const refresh = useCallback(
     async (manual = false) => {
       setBusy(true);
@@ -168,8 +168,7 @@ export default function HomeScreen(): React.JSX.Element {
     refresh();
   }, [refresh]);
 
-  // Keep the ref refresh reads in step with the live query, without query being a
-  // dependency of refresh.
+  // Keep queryRef in step with the live query (see its declaration for why).
   useEffect(() => {
     queryRef.current = query;
   }, [query]);

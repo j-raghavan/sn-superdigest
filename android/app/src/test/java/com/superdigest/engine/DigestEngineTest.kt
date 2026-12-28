@@ -205,6 +205,22 @@ class DigestEngineTest {
 
         assertTrue(outcome.rebuilt)
         assertFalse(outcome.orderChanged)
+        assertEquals(2, outcome.digestCount)
+    }
+
+    @Test
+    fun addingADigestRebuildsButIsNotReportedAsAReorder() {
+        // The size changes, so it is a genuine collection change, not the
+        // tied-timestamp reshuffle orderChanged is meant to name.
+        val (a, b) = tiedPair()
+        val engine = DigestEngine()
+        engine.load(listOf(a, b))
+
+        val outcome = engine.load(listOf(a, b, digest("3", "a third passage")))
+
+        assertTrue(outcome.rebuilt)
+        assertFalse(outcome.orderChanged)
+        assertEquals(3, outcome.digestCount)
     }
 
     private fun digest(
