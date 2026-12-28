@@ -192,6 +192,10 @@ class SuperDigestEngineModule(
             promise.reject(ERR_PROVIDER, error)
         } catch (error: IllegalArgumentException) {
             promise.reject(ERR_PROVIDER, error)
+        } catch (error: IllegalStateException) {
+            // A null cursor from the provider: a failure, so JS falls back to a
+            // backup rather than treating it as an empty live collection.
+            promise.reject(ERR_PROVIDER, error)
         } catch (error: android.database.SQLException) {
             promise.reject(ERR_PROVIDER, error)
         }

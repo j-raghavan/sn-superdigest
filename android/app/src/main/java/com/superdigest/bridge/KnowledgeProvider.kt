@@ -27,10 +27,19 @@ internal object KnowledgeProvider {
     private const val NEWEST_FIRST = "last_modified_time DESC"
     private const val STATE_DELETED = 1
 
-    /** Query the provider for every live digest, newest first. */
+    /**
+     * Query the provider for every live digest, newest first. A null cursor means
+     * the provider could not answer (missing on older firmware, or the query
+     * failed), which is a failure, not an empty collection: it is thrown so the
+     * caller falls back to a backup rather than loading an empty list over the
+     * digests already on screen. A real empty collection comes back as a valid
+     * cursor with no rows and succeeds.
+     */
     fun read(resolver: ContentResolver): List<Digest> {
         val uri = Uri.parse("content://$AUTHORITY/knowledge")
-        val cursor = resolver.query(uri, null, LIVE_SELECTION, null, NEWEST_FIRST) ?: return emptyList()
+        val cursor =
+            resolver.query(uri, null, LIVE_SELECTION, null, NEWEST_FIRST)
+                ?: error("Knowledge provider returned no cursor")
         return cursor.use { toDigests(it) }
     }
 

@@ -214,6 +214,88 @@ test('when the live provider is unavailable it still renders for a backup import
   );
 });
 
+test('manual refresh from the menu reloads and confirms with a count', async () => {
+  mockRefresh.mockResolvedValue(3);
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  // The automatic refresh on mount is silent; the manual one says what happened.
+  expect(mockRefresh).toHaveBeenCalled();
+  expect(textOf(renderer.toJSON())).toContain('Refreshed. 3 digests.');
+
+  // A single digest reads in the singular.
+  mockRefresh.mockResolvedValue(1);
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+  expect(textOf(renderer.toJSON())).toContain('Refreshed. 1 digest.');
+});
+
+test('manual refresh failure tells the user and keeps the loaded digests', async () => {
+  // First load succeeds, so there are digests on screen...
+  mockRefresh.mockResolvedValueOnce(1);
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'a note', type: 'NOTE'})]);
+  const renderer = await render();
+  expect(textOf(renderer.toJSON())).toContain('a note');
+
+  // ...then the live provider fails on a manual refresh.
+  mockRefresh.mockRejectedValue(new Error('provider unavailable'));
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain("Couldn't refresh. Showing your loaded digests.");
+  // What was already loaded stays on screen.
+  expect(content).toContain('a note');
+});
+
+test('a refresh whose list reload fails clears busy and reports failure', async () => {
+  // The live read succeeds but reloading the list throws: the screen must not be
+  // left stuck on the loading overlay, and the manual notice must still show.
+  mockRefresh.mockResolvedValue(2);
+  mockAll.mockRejectedValue(new Error('read failed'));
+  const renderer = await render();
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain("Couldn't refresh. Showing your loaded digests.");
+  expect(content).not.toContain('Working...');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-loading'}),
+  ).toHaveLength(0);
+});
+
+test('a refresh re-runs the active search so new matches appear', async () => {
+  mockRefresh.mockResolvedValue(1);
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'alpha one', type: 'NOTE'}),
+  ]);
+  // The first search finds only the first digest.
+  mockSearch.mockResolvedValueOnce([
+    {digest: makeDigest({id: '1', text: 'alpha one', type: 'NOTE'}), score: 1},
+  ]);
+  const renderer = await render();
+
+  await type(renderer, 'alpha');
+  expect(textOf(renderer.toJSON())).toContain('alpha one');
+  expect(textOf(renderer.toJSON())).not.toContain('alpha two');
+
+  // After a refresh, the same query now matches a newly added digest.
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'alpha one', type: 'NOTE'}), score: 1},
+    {digest: makeDigest({id: '2', text: 'alpha two', type: 'NOTE'}), score: 1},
+  ]);
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+
+  expect(mockSearch).toHaveBeenLastCalledWith('alpha');
+  expect(textOf(renderer.toJSON())).toContain('alpha two');
+});
+
 test('lists imported digests grouped by category with provenance', async () => {
   mockAll.mockResolvedValue([
     makeDigest({

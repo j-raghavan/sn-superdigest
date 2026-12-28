@@ -84,6 +84,11 @@ export default function HomeScreen(): React.JSX.Element {
   // resets on reinstall (see engine.helpSeen). Resolved once on mount.
   const pluginDir = useRef<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The latest active query, read by refresh so it can re-run an in-progress
+  // search against freshly reloaded digests without taking query as a dependency
+  // (which would re-fire the mount effect on every keystroke). runSearch itself is
+  // stable, so refresh can depend on it directly.
+  const queryRef = useRef('');
 
   // Reading the digests is fast; turning them into themes is the slow
   // clustering pass. So load them separately: show the digests the moment they
@@ -102,24 +107,78 @@ export default function HomeScreen(): React.JSX.Element {
     }
   }, []);
 
-  const refresh = useCallback(async () => {
-    setBusy(true);
-    try {
-      await engine.refresh();
-    } catch {
-      // Live provider unavailable (older firmware, or permission withheld):
-      // keep whatever is loaded and let the user import a backup instead.
-    } finally {
-      await loadDigests();
-      setBusy(false);
-    }
-    // Not awaited: the list is already on screen, so clustering fills the themes
-    // in afterward instead of blocking the launch.
-    loadThemes();
-  }, [loadDigests, loadThemes]);
+  // The actual search: run the query, show its results, and remember it (newest
+  // first, de-duplicated, capped) so it can be offered again. Declared before
+  // refresh so refresh can re-run it; stable (no deps), so it does not re-fire the
+  // mount effect.
+  const runSearch = useCallback(async (text: string) => {
+    const trimmed = text.trim();
+    setResults(await engine.search(trimmed));
+    setRecent(prev =>
+      [trimmed, ...prev.filter(entry => entry !== trimmed)].slice(
+        0,
+        RECENT_MAX,
+      ),
+    );
+  }, []);
+
+  // [manual] is true only when the user asked for the refresh (More > Refresh),
+  // so the automatic one on mount stays silent while a tap always says what
+  // happened: the live provider can be unavailable (older firmware, or permission
+  // withheld), and without a word a tap on a still e-ink screen reads as broken.
+  const refresh = useCallback(
+    async (manual = false) => {
+      setBusy(true);
+      let failed = false;
+      let count = 0;
+      try {
+        // Both the live read and the list reload are the guarded operation: if
+        // either rejects (a failed provider, or engine.all() throwing), the catch
+        // marks it failed and the finally still clears busy, so the screen is never
+        // left stuck on the loading overlay.
+        count = await engine.refresh();
+        await loadDigests();
+      } catch {
+        // Live provider unavailable, or the reload failed: keep whatever is loaded
+        // and let the user import a backup instead.
+        failed = true;
+      } finally {
+        setBusy(false);
+      }
+      if (manual) {
+        setNotice(
+          failed
+            ? "Couldn't refresh. Showing your loaded digests."
+            : `Refreshed. ${count} digest${count === 1 ? '' : 's'}.`,
+        );
+      }
+      // Not awaited: the list is already on screen, so clustering fills the themes
+      // in afterward instead of blocking the launch.
+      loadThemes();
+      // A search open while refresh ran is reading a now-stale results array: re-run
+      // it against the reloaded digests so a new match appears and a removed one goes.
+      if (queryRef.current.trim() !== '') {
+        runSearch(queryRef.current);
+      }
+    },
+    [loadDigests, loadThemes, runSearch],
+  );
 
   useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  // Keep the ref refresh reads in step with the live query, without query being a
+  // dependency of refresh.
+  useEffect(() => {
+    queryRef.current = query;
+  }, [query]);
+
+  // The user-driven refresh, from the More menu: close the menu and refresh with
+  // feedback. Distinct from the silent automatic refresh on mount.
+  const onRefresh = useCallback(() => {
+    setMenuOpen(false);
+    refresh(true);
   }, [refresh]);
 
   // Follow the engine's progress through a load, so the loading overlay can show
@@ -257,19 +316,6 @@ export default function HomeScreen(): React.JSX.Element {
     [reselectBySignature],
   );
 
-  // The actual search: run the query, show its results, and remember it (newest
-  // first, de-duplicated, capped) so it can be offered again.
-  const runSearch = useCallback(async (text: string) => {
-    const trimmed = text.trim();
-    setResults(await engine.search(trimmed));
-    setRecent(prev =>
-      [trimmed, ...prev.filter(entry => entry !== trimmed)].slice(
-        0,
-        RECENT_MAX,
-      ),
-    );
-  }, []);
-
   // A keystroke updates the box at once but defers the search, so holding a key
   // or typing fast does not refresh the e-ink screen on every character.
   const onSearch = useCallback(
@@ -363,6 +409,12 @@ export default function HomeScreen(): React.JSX.Element {
       ) : null}
       {menuOpen ? (
         <View style={styles.menu} testID="superdigest-menu">
+          <Pressable
+            testID="superdigest-refresh"
+            onPress={onRefresh}
+            disabled={busy}>
+            <Text style={styles.menuItem}>Refresh</Text>
+          </Pressable>
           <Pressable
             testID="superdigest-import"
             onPress={onImport}
