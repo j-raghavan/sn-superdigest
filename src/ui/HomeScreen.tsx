@@ -93,6 +93,11 @@ export default function HomeScreen(): React.JSX.Element {
   // theme page), read by loadThemes so a reload keeps the user on the same theme
   // by signature rather than by a position that reclustering can shuffle.
   const activeThemeSigRef = useRef<string | null>(null);
+  // Monotonic id for the in-flight search. Every search (and every clear or tab
+  // switch that replaces the results) bumps it; a search applies its results only
+  // if its id is still current, so a slow older request cannot land on top of a
+  // newer query's results when it resolves last.
+  const searchSeq = useRef(0);
 
   // Reading the digests is fast; turning them into themes is the slow
   // clustering pass. So load them separately: show the digests the moment they
@@ -128,7 +133,14 @@ export default function HomeScreen(): React.JSX.Element {
   // mount effect.
   const runSearch = useCallback(async (text: string) => {
     const trimmed = text.trim();
-    setResults(await engine.search(trimmed));
+    const seq = ++searchSeq.current;
+    const found = await engine.search(trimmed);
+    // A newer search, clear or tab switch happened while this one was in flight:
+    // drop this stale result so it cannot overwrite what the user is now seeing.
+    if (seq !== searchSeq.current) {
+      return;
+    }
+    setResults(found);
     setRecent(prev =>
       [trimmed, ...prev.filter(entry => entry !== trimmed)].slice(
         0,
@@ -348,6 +360,9 @@ export default function HomeScreen(): React.JSX.Element {
         clearTimeout(searchTimer.current);
       }
       if (text.trim() === '') {
+        // Clearing the box retires any in-flight search so its late result does
+        // not repopulate the list the user just emptied.
+        searchSeq.current++;
         setResults([]);
         return;
       }
@@ -371,6 +386,8 @@ export default function HomeScreen(): React.JSX.Element {
   const onSelectTab = useCallback((key: string) => {
     setSelected(key);
     setQuery('');
+    // Switching tabs clears the results, so retire any in-flight search too.
+    searchSeq.current++;
     setResults([]);
     setScope('all');
   }, []);

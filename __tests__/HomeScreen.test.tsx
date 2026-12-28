@@ -331,6 +331,48 @@ test('a refresh re-runs the active search so new matches appear', async () => {
   expect(textOf(renderer.toJSON())).toContain('alpha two');
 });
 
+test('a slow refresh search cannot overwrite a newer query', async () => {
+  mockRefresh.mockResolvedValue(1);
+  mockAll.mockResolvedValue([makeDigest({id: '9', text: 'browse item'})]);
+
+  // Type alpha and let its search resolve, so alpha is the active query.
+  mockSearch.mockResolvedValueOnce([
+    {digest: makeDigest({id: '1', text: 'stale alpha'}), score: 1},
+  ]);
+  const renderer = await render();
+  await type(renderer, 'alpha');
+  expect(textOf(renderer.toJSON())).toContain('stale alpha');
+
+  // The next two searches hang so their resolution order can be controlled: the
+  // refresh re-runs the active query (alpha), then the user switches to beta.
+  let resolveAlpha!: (value: unknown[]) => void;
+  let resolveBeta!: (value: unknown[]) => void;
+  mockSearch
+    .mockImplementationOnce(
+      () => new Promise<unknown[]>(res => (resolveAlpha = res)),
+    )
+    .mockImplementationOnce(
+      () => new Promise<unknown[]>(res => (resolveBeta = res)),
+    );
+
+  await tap(renderer, 'superdigest-more');
+  await tap(renderer, 'superdigest-refresh');
+  await type(renderer, 'beta');
+
+  // Beta (the newer query) resolves first, then the older alpha resolves last.
+  await act(async () => {
+    resolveBeta([{digest: makeDigest({id: '2', text: 'beta two'}), score: 1}]);
+  });
+  await act(async () => {
+    resolveAlpha([{digest: makeDigest({id: '1', text: 'stale alpha'}), score: 1}]);
+  });
+
+  // The stale alpha result is dropped; beta stays on screen.
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('beta two');
+  expect(content).not.toContain('stale alpha');
+});
+
 test('refreshing inside a theme keeps the user on that theme when the order changes', async () => {
   const focus = themeFixture({
     label: 'Focus',
