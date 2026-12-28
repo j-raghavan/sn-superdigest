@@ -62,11 +62,13 @@ class DigestEngine {
      * What a [load] did, for the bridge's diagnostic trace only (never for UI
      * logic): how many digests are now held, whether the load rebuilt the index
      * and similarity model (false when the identical collection was reloaded and
-     * the work was skipped), and whether the incoming digests were the same
-     * records as before in a different order. The last distinguishes a provider
-     * returning the same rows with an unstable sort (tied modification times with
-     * no tie-breaker) from a genuine content change, an add or a removal, so a
-     * device trace can name the cause of an unexpected rebuild. Counts and
+     * the work was skipped), and whether the same ids came back in a different
+     * order. That last flag is strictly an id-order change: a provider returning
+     * the same rows with an unstable sort (tied modification times with no
+     * tie-breaker) causes it, but so does a legitimate re-sort, such as an edited
+     * digest moving up a newest-first list, so it does not by itself prove a
+     * tied-timestamp cause. A device trace uses it as a lead, then confirms the
+     * records were otherwise unchanged before blaming the sort. Counts and
      * booleans only, so a line logged from it carries no digest text.
      */
     data class LoadOutcome(
@@ -124,12 +126,12 @@ class DigestEngine {
     }
 
     // True when [incoming] holds the same digest ids as [previous] (the same
-    // multiset) but in a different order: the fingerprint of a provider that
-    // returned the same records with an unstable sort. Id-based on purpose, so it
-    // names the tied-timestamp reorder the live provider can produce; a first load
-    // (empty previous), an add and a removal are all not reorders. It keys off ids
-    // only, so a reorder that also edited a digest's text still reads as a reorder;
-    // that is fine for the trace, which only needs the dominant cause named.
+    // multiset) but in a different order. Strictly an id-order change, not a claim
+    // about why: an unstable provider sort produces it, but so does a legitimate
+    // re-sort (an edited digest moving up a newest-first list), and a combined
+    // reorder-and-edit also reads as a reorder. A first load (empty previous), an
+    // add and a removal are all not reorders. The trace treats it as a lead to the
+    // tied-timestamp reshuffle, not a proof of it.
     private fun isReorderOf(
         previous: List<Digest>,
         incoming: List<Digest>,

@@ -89,6 +89,10 @@ export default function HomeScreen(): React.JSX.Element {
   // (which would re-fire the mount effect on every keystroke). runSearch itself is
   // stable, so refresh can depend on it directly.
   const queryRef = useRef('');
+  // The signature of the theme currently open (null when the user is not on a
+  // theme page), read by loadThemes so a reload keeps the user on the same theme
+  // by signature rather than by a position that reclustering can shuffle.
+  const activeThemeSigRef = useRef<string | null>(null);
 
   // Reading the digests is fast; turning them into themes is the slow
   // clustering pass. So load them separately: show the digests the moment they
@@ -101,7 +105,18 @@ export default function HomeScreen(): React.JSX.Element {
   const loadThemes = useCallback(async () => {
     setThemesLoading(true);
     try {
-      setThemes(await engine.themes());
+      const next = await engine.themes();
+      setThemes(next);
+      // If a theme page is open, keep the user on that theme by signature: the
+      // selection is stored as a position (theme-N), so a reclustered order would
+      // otherwise silently open a different theme under the same index, where a
+      // rename or pin would hit the wrong one. If the theme is gone, fall back to
+      // the Themes index rather than a stale or wrong page.
+      const signature = activeThemeSigRef.current;
+      if (signature !== null) {
+        const index = next.findIndex(theme => theme.signature === signature);
+        setSelected(index >= 0 ? `theme-${index}` : THEMES);
+      }
     } finally {
       setThemesLoading(false);
     }
@@ -131,16 +146,23 @@ export default function HomeScreen(): React.JSX.Element {
       setBusy(true);
       let failed = false;
       let count = 0;
+      let listReloaded = false;
       try {
-        // Both the live read and the list reload are the guarded operation: if
-        // either rejects (a failed provider, or engine.all() throwing), the catch
-        // marks it failed and the finally still clears busy, so the screen is never
-        // left stuck on the loading overlay.
         count = await engine.refresh();
-        await loadDigests();
       } catch {
-        // Live provider unavailable, or the reload failed: keep whatever is loaded
-        // and let the user import a backup instead.
+        // Live provider unavailable (older firmware, or permission withheld):
+        // fall through and still show whatever the engine holds.
+        failed = true;
+      }
+      try {
+        // Always sync the list to the engine's current records, success or
+        // failure: on a failed live read the engine still holds the last good
+        // load or an imported backup, so a fresh mount must not fall back to an
+        // empty "No digests yet".
+        await loadDigests();
+        listReloaded = true;
+      } catch {
+        // Could not read the list from the engine: keep what is on screen.
         failed = true;
       } finally {
         setBusy(false);
@@ -152,13 +174,15 @@ export default function HomeScreen(): React.JSX.Element {
             : `Refreshed. ${count} digest${count === 1 ? '' : 's'}.`,
         );
       }
-      // Not awaited: the list is already on screen, so clustering fills the themes
-      // in afterward instead of blocking the launch.
-      loadThemes();
-      // A search open while refresh ran is reading a now-stale results array: re-run
-      // it against the reloaded digests so a new match appears and a removed one goes.
-      if (queryRef.current.trim() !== '') {
-        runSearch(queryRef.current);
+      // Themes and any active search follow only once the displayed list has
+      // reloaded, so the browse list, the themes and the search results never
+      // show different generations of data. loadThemes is not awaited: clustering
+      // fills in afterward instead of blocking.
+      if (listReloaded) {
+        loadThemes();
+        if (queryRef.current.trim() !== '') {
+          runSearch(queryRef.current);
+        }
       }
     },
     [loadDigests, loadThemes, runSearch],
@@ -370,6 +394,11 @@ export default function HomeScreen(): React.JSX.Element {
     const match = /^theme-(\d+)$/.exec(selected);
     return match ? themes[Number(match[1])] : undefined;
   }, [selected, themes]);
+  // Keep the ref loadThemes reads in step with the open theme's signature, so a
+  // reload can re-find it by signature without loadThemes depending on state.
+  useEffect(() => {
+    activeThemeSigRef.current = activeTheme?.signature ?? null;
+  }, [activeTheme]);
   // A theme page highlights the Themes tab it was opened from.
   const railKey = selected.startsWith('theme-') ? THEMES : selected;
 

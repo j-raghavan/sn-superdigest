@@ -108,9 +108,12 @@ class SuperDigestEngineModule(
      * One diagnostic line per live refresh, counts and outcomes only and never any
      * digest text, so an on-device trace can tell a cold reopen (a fresh engine
      * instance, so always a rebuild) from an unexpected rebuild in a still-running
-     * engine, and can name the cause: whether the same records merely arrived in a
-     * different order (the tied-timestamp sort), and whether the saved themes were
-     * reused so clustering was skipped. See docs/diagnostics/phase0-reindex-trace.md.
+     * engine, and can follow a lead: whether the same ids merely arrived in a
+     * different order (orderChanged is strictly that, not a proof of the
+     * tied-timestamp sort, since an edit can re-sort a digest too), and whether the
+     * saved themes were reused so clustering was skipped. The procedure in
+     * docs/diagnostics/phase0-reindex-trace.md confirms the cause before any sort
+     * change.
      * The automatic refresh on mount and the manual More > Refresh both run through
      * here and the trace does not yet distinguish them; a trigger field would need
      * plumbing a source argument through refresh() if that distinction is wanted.
