@@ -112,7 +112,7 @@ class SuperDigestEngineModule(
      * different order (orderChanged is strictly that, not a proof of the
      * tied-timestamp sort, since an edit can re-sort a digest too), and whether the
      * saved themes were reused so clustering was skipped. The procedure in
-     * docs/diagnostics/phase0-reindex-trace.md confirms the cause before any sort
+     * docs/diagnostics/reindex-trace.md confirms the cause before any sort
      * change.
      * The automatic refresh on mount and the manual More > Refresh both run through
      * here and the trace does not yet distinguish them; a trigger field would need
