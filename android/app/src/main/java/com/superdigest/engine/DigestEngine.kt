@@ -49,6 +49,20 @@ class DigestEngine {
     /** The user's confirmed and dismissed links; approve/reject and persist through this. */
     val links = LinkDecisions()
 
+    /**
+     * Key-less base ids known to be ambiguous (shared by two distinct digests). The
+     * bridge loads this on start and persists it after a load that adds to it (see
+     * [ambiguousBaseIdsNeedPersist]), so the "once ambiguous, never handed out bare
+     * again" rule in [withUniqueIds] survives a restart, as the link decisions keyed
+     * to those ids do.
+     */
+    val ambiguousBaseIds = AmbiguousBaseIds()
+
+    // False once the current ambiguous-id set is known to be saved; true after a
+    // load discovered a new ambiguous base id that has not been written yet, so the
+    // bridge persists only when there is something new.
+    private var ambiguousBaseIdsPersisted = true
+
     /** The user's theme choices (custom names, pins); rename/pin and persist through this. */
     val themeChoices = ThemeDecisions()
 
@@ -104,8 +118,13 @@ class DigestEngine {
         // Give every digest a unique id before anything else, so the two sources that
         // reach this seam agree on the count and nothing downstream is handed a
         // duplicate id. Exact duplicates collapse; two distinct digests that collide
-        // on an id are both kept, one re-suffixed, so no record is lost.
-        val digests = incoming.withUniqueIds()
+        // on an id are both kept, each given a content-derived id, so no record is lost.
+        val ambiguousBefore = ambiguousBaseIds.size
+        val digests = incoming.withUniqueIds(ambiguousBaseIds)
+        // A newly discovered ambiguous base id has to be persisted even when the
+        // digest set is otherwise unchanged below, so note it now, before the
+        // early return.
+        if (ambiguousBaseIds.size != ambiguousBefore) ambiguousBaseIdsPersisted = false
         // Structural equality over the data-class digests is the one test for
         // "unchanged", content and order included, so a reload of the identical
         // collection skips the costly index, similarity and clustering rebuild
@@ -251,6 +270,14 @@ class DigestEngine {
     /** Record that the current clusters have been saved; call only after the snapshot write succeeds. */
     fun markClustersPersisted() {
         clustersPersisted = true
+    }
+
+    /** True when [load] has learned a new ambiguous base id that is not yet written to disk. */
+    fun ambiguousBaseIdsNeedPersist(): Boolean = !ambiguousBaseIdsPersisted
+
+    /** Record that the ambiguous-id set has been saved; call only after the write succeeds. */
+    fun markAmbiguousBaseIdsPersisted() {
+        ambiguousBaseIdsPersisted = true
     }
 
     /**

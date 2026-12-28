@@ -75,13 +75,26 @@ data class Digest(
  * the annotation is edited, which leaves an edited ambiguous pair's decision
  * unresolved rather than silently misattributed; both annotations stay visible
  * either way.
+ *
+ * A base id seen shared here is recorded in [ambiguousBaseIds] and, because that set
+ * persists, is treated as ambiguous on every later load too. So once a pair has
+ * collided, deleting one of them does not let the survivor reclaim the bare id (it
+ * stays suffixed), which would otherwise hand it a link decision saved under the
+ * bare id before the collision. That decision stays unresolved instead.
  */
-internal fun List<Digest>.withUniqueIds(): List<Digest> {
+internal fun List<Digest>.withUniqueIds(ambiguousBaseIds: AmbiguousBaseIds): List<Digest> {
     val seen = HashSet<Digest>()
     val deduped = filter { seen.add(it) }
     val distinctPerBaseId = deduped.groupingBy { it.id }.eachCount()
+    for ((baseId, count) in distinctPerBaseId) {
+        if (count > 1) ambiguousBaseIds.add(baseId)
+    }
     return deduped.map { digest ->
-        if (distinctPerBaseId.getValue(digest.id) == 1) digest else digest.copy(id = digest.ambiguousId())
+        if (distinctPerBaseId.getValue(digest.id) > 1 || digest.id in ambiguousBaseIds) {
+            digest.copy(id = digest.ambiguousId())
+        } else {
+            digest
+        }
     }
 }
 

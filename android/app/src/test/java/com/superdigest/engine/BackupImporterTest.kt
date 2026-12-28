@@ -210,12 +210,12 @@ class BackupImporterTest {
         val imported = importer.import(backup)
         assertEquals(imported[0].id, imported[1].id)
 
-        val loaded = imported.withUniqueIds()
+        val loaded = imported.withUniqueIds(AmbiguousBaseIds())
         assertEquals(2, loaded.size)
         assertEquals(listOf("First observation", "Second observation"), loaded.map { it.comment })
         assertEquals(2, loaded.map { it.id }.toSet().size)
 
-        val reversed = imported.reversed().withUniqueIds()
+        val reversed = imported.reversed().withUniqueIds(AmbiguousBaseIds())
         assertEquals(2, reversed.size)
         assertEquals(setOf("First observation", "Second observation"), reversed.map { it.comment }.toSet())
     }

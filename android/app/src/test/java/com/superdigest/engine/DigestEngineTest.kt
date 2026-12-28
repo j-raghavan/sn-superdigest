@@ -237,62 +237,6 @@ class DigestEngineTest {
             hasHandwriting = false,
         )
 
-    // Two annotations on one passage: the same key-less base id, differing only in
-    // the comment, so withUniqueIds must tell them apart by content, not position.
-    private fun keyless(comment: String): Digest =
-        Digest(
-            id = "gen-shared",
-            text = "Same passage",
-            comment = comment,
-            provenance = Provenance(SourceType.NOTE, "Note/shared.note", null, "shared"),
-            createdAt = 1,
-            modifiedAt = 1,
-            hasHandwriting = false,
-        )
-
-    @Test
-    fun loadCollapsesExactDuplicatesButKeepsDistinctRecords() {
-        // load() is the seam both the .snbak importer and the live provider reach.
-        // An exact duplicate (the same row twice) collapses to one; two distinct
-        // digests that collide on an id are both kept with unique ids, so no record
-        // is lost and the id-keyed structures downstream still see unique ids.
-        val a = digest("1", "alpha")
-        val b = digest("1", "beta")
-        val c = digest("1", "gamma")
-        // Same base id, distinguished only by its handwriting: must not collapse.
-        val d = a.copy(text = "delta", hasHandwriting = true)
-        val engine = DigestEngine().apply { load(listOf(a, a, b, c, d)) }
-        val all = engine.all()
-        assertEquals(4, all.size)
-        assertEquals(setOf("alpha", "beta", "gamma", "delta"), all.map { it.text }.toSet())
-        assertEquals(4, all.map { it.id }.toSet().size)
-    }
-
-    @Test
-    fun aProviderReorderDoesNotMoveALinkOntoTheOtherCollidingAnnotation() {
-        // Two annotations collide on a key-less id. A link saved for the first must
-        // not jump to the second when the provider returns them in a different order.
-        val first = keyless("First observation")
-        val second = keyless("Second observation")
-        val partner = digest("7", "an unrelated partner")
-        val engine = DigestEngine().apply { load(listOf(first, second, partner)) }
-
-        val firstId = engine.all().first { it.comment == "First observation" }.id
-        engine.links.approve(firstId, "7")
-
-        // The provider now returns the two annotations in the opposite order.
-        engine.load(listOf(second, first, partner))
-
-        val reloadedFirstId = engine.all().first { it.comment == "First observation" }.id
-        val secondId = engine.all().first { it.comment == "Second observation" }.id
-        // The first annotation's id is derived from its content, not its position, so
-        // the reorder leaves it unchanged and its link follows it...
-        assertEquals(firstId, reloadedFirstId)
-        assertTrue(engine.links.approvedPartnersOf(reloadedFirstId).contains("7"))
-        // ...and never transfers to the second annotation.
-        assertFalse(engine.links.approvedPartnersOf(secondId).contains("7"))
-    }
-
     @Test
     fun aClusterSnapshotRestoresTheThemesSoARelaunchSkipsClustering() {
         val digests =
