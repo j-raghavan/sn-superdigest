@@ -23,7 +23,7 @@ jest.mock('../src/native/engine', () => ({
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import RelatedPanel from '../src/ui/RelatedPanel';
-import {makeDigest, textOf} from './helpers/render';
+import {flatStyle, makeDigest, textOf} from './helpers/render';
 import type {Neighbour} from '../src/native/engine';
 
 beforeEach(() => {
@@ -81,6 +81,27 @@ test('lists neighbours with their reason and a jump back to the source', async (
   expect(content).toContain('Shares deep');
   expect(content).toContain('Same category');
   expect(content).toContain('Jump to Paper · p.9');
+});
+
+test('bolds the shared term inside the neighbour passage', async () => {
+  const neighbour: Neighbour = {
+    digest: makeDigest({id: 'n1', text: 'deep focus matters'}),
+    similarity: 0.8,
+    sharedTerms: ['deep'],
+    approved: false,
+  };
+  mockRelated.mockResolvedValue([neighbour]);
+  const renderer = await render();
+
+  // The shared term is split into its own bold run; the rest of the passage is
+  // an ordinary run. Without highlighting the passage would be one plain string.
+  const bold = renderer.root.findAll(
+    node =>
+      String(node.type) === 'Text' &&
+      node.props.children === 'deep' &&
+      flatStyle(node.props.style).fontWeight === '700',
+  );
+  expect(bold).toHaveLength(1);
 });
 
 test('a neighbour with no shared reason still lists with a jump back', async () => {

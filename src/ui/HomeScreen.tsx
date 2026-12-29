@@ -20,7 +20,7 @@ import {
 } from '../native/engine';
 import {groupByCategory} from '../domain/grouping';
 import {countLabel} from '../domain/relations';
-import {queryTerms} from '../domain/highlight';
+import {keywordTerms, queryTerms} from '../domain/highlight';
 import {openSource, pickBackup} from '../native/host';
 import TabStrip, {Tab} from './TabStrip';
 import ThemesList from './ThemesList';
@@ -1235,6 +1235,14 @@ function Body({
     () => buildRows(digests, theme, searching, results, columns),
     [digests, theme, searching, results, columns],
   );
+  // What the cards bold, memoized before the early returns to obey the rules of
+  // hooks. Inside a theme it is that theme's own keywords, so each passage shows
+  // the words that place it there; "All digests" has no theme, so nothing is
+  // bolded (the stable empty array keeps the memoized cards from re-rendering).
+  const themeTerms = useMemo(
+    () => (theme ? keywordTerms(theme.keywords) : NO_TERMS),
+    [theme],
+  );
   if (searching && results.length === 0) {
     return <Message text="No matches" />;
   }
@@ -1248,9 +1256,9 @@ function Body({
       </View>
     );
   }
-  // Highlight terms only matter while searching; the browse views share one
-  // stable empty array so memoized cards do not re-render as the page does.
-  const cellTerms = searching ? terms : NO_TERMS;
+  // While searching, bold the query's terms (and underline them); otherwise bold
+  // the theme's keywords only. themeTerms is computed above, before the returns.
+  const cellTerms = searching ? terms : themeTerms;
   return (
     <FlatList
       testID="superdigest-grid"
@@ -1279,6 +1287,7 @@ function Body({
                   onOpen={onOpen}
                   onLongPress={onLongPress}
                   terms={cellTerms}
+                  underline={searching}
                 />
               </View>
             ))}
