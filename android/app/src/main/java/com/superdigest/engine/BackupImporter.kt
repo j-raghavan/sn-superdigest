@@ -87,7 +87,7 @@ class BackupImporter {
 
 internal fun KnowledgeEntry.toDigest(): Digest =
     Digest(
-        id = knowledgeBaseUniqueAttribute.ifEmpty { creationTime.toString() },
+        id = knowledgeBaseUniqueAttribute.ifEmpty { syntheticId() },
         text = content,
         comment = commentStr,
         provenance =
@@ -101,6 +101,30 @@ internal fun KnowledgeEntry.toDigest(): Digest =
         modifiedAt = lastModifiedTime,
         hasHandwriting = !commentHandwriteName.isNullOrEmpty(),
     )
+
+/**
+ * A stable id for a digest whose backup carries no knowledgeBaseUniqueAttribute.
+ * The device's own key is always preferred; this only stands in for entries that
+ * lack one (older exports, some manual notes). The previous fallback, the
+ * creationTime alone, collided: two such digests captured in the same
+ * millisecond shared an id, and every entry with no creationTime collapsed onto
+ * "0". This hashes the entry's identity instead ([stableHash] length-prefixes
+ * each field so none can bleed into the next).
+ *
+ * Only fields an edit does not touch go into the hash: the content, when it was
+ * created, and where it came from (source type, path and page). The comment, the
+ * handwriting mark and the last-modified time are left out, because a key-less
+ * digest's id has to survive the user editing its comment or the store bumping
+ * its modification time; folding those in would re-id the digest on every edit
+ * and drop any link made on it. Content and creation time still separate two
+ * distinct digests; when two coincide on all of these, the engine keeps both and
+ * gives them unique ids on load. The "gen-" prefix keeps these clear of the
+ * device key's namespace.
+ */
+private fun KnowledgeEntry.syntheticId(): String =
+    "gen-" +
+        stableHash(content, creationTime.toString(), sourceType.toString(), sourcePath, sourcePage)
+            .take(IDENTITY_HASH_HEX_LENGTH)
 
 private val PAGE_IN_PATH = Regex("[#?&]page=(\\d+)", RegexOption.IGNORE_CASE)
 

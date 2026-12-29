@@ -1,5 +1,8 @@
 package com.superdigest.engine
 
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+
 /**
  * Where a digest was captured from, taken from `sourceType` in the backup's
  * knowledge.json. The numeric codes are the device's; [UNKNOWN] keeps an
@@ -37,9 +40,13 @@ data class Provenance(
 /**
  * A single normalized digest: the captured text and comment plus its
  * provenance. [id] is the backup's stable per-digest key (its
- * knowledgeBaseUniqueAttribute), with the creation time as a fallback when that
- * is blank. Times are epoch milliseconds. Everything downstream reads this
- * record, never the backup's own shape.
+ * knowledgeBaseUniqueAttribute); when that is blank the importer derives a stable
+ * id from the entry's content, creation time and source, chosen so editing the
+ * comment or bumping the modification time does not change it. The engine gives
+ * every digest a unique id on load (collapsing only exact duplicates), so
+ * everything downstream can key by it.
+ * Times are epoch milliseconds. Everything downstream reads this record, never
+ * the backup's own shape.
  */
 data class Digest(
     val id: String,
@@ -50,6 +57,91 @@ data class Digest(
     val modifiedAt: Long,
     val hasHandwriting: Boolean,
 )
+
+/**
+ * The digests with a unique id each, losing no distinct record. [DigestEngine.load]
+ * applies this to every set it is given, so both sources that reach it (the
+ * `.snbak` importer and the live Digest provider) agree on the count and nothing
+ * downstream is handed a repeated id (the id-keyed structures: [List.associateBy],
+ * id lookups, the snapshot coverage check).
+ *
+ * An exact duplicate, a later digest equal to one already kept, is dropped: the
+ * same row listed twice, or one device key repeated for identical content. When two
+ * distinct digests share an id, which a key-less id allows for two annotations on
+ * one passage (same content, creation time and source, different comments), neither
+ * keeps the bare id: each takes a content-derived id instead. That id is derived
+ * from the digest alone, not its position, so a provider reorder cannot move one
+ * annotation's id, and the link saved under it, onto the other. It does change when
+ * the annotation is edited, which leaves an edited ambiguous pair's decision
+ * unresolved rather than silently misattributed; both annotations stay visible
+ * either way.
+ *
+ * A base id seen shared here is recorded in [ambiguousBaseIds] and, because that set
+ * persists, is treated as ambiguous on every later load too. So once a pair has
+ * collided, deleting one of them does not let the survivor reclaim the bare id (it
+ * stays suffixed), which would otherwise hand it a link decision saved under the
+ * bare id before the collision. That decision stays unresolved instead.
+ */
+internal fun List<Digest>.withUniqueIds(ambiguousBaseIds: AmbiguousBaseIds): List<Digest> {
+    val seen = HashSet<Digest>()
+    val deduped = filter { seen.add(it) }
+    val distinctPerBaseId = deduped.groupingBy { it.id }.eachCount()
+    for ((baseId, count) in distinctPerBaseId) {
+        if (count > 1) ambiguousBaseIds.add(baseId)
+    }
+    return deduped.map { digest ->
+        if (distinctPerBaseId.getValue(digest.id) > 1 || digest.id in ambiguousBaseIds) {
+            digest.copy(id = digest.ambiguousId())
+        } else {
+            digest
+        }
+    }
+}
+
+/**
+ * A content-derived id for a digest that shares its base id with another distinct
+ * digest. Hashing the whole digest (every field, length-prefixed) makes it unique
+ * among the colliding pair and the same whatever order they load in, and the "#"
+ * marker keeps it clear of the base id's own namespace.
+ */
+private fun Digest.ambiguousId(): String =
+    "$id#" +
+        stableHash(
+            text,
+            comment,
+            provenance.type.name,
+            provenance.path,
+            provenance.page,
+            provenance.documentName,
+            createdAt.toString(),
+            modifiedAt.toString(),
+            if (hasHandwriting) "1" else "0",
+        ).take(IDENTITY_HASH_HEX_LENGTH)
+
+/** Hex characters kept from an identity hash: 128 bits, far past any collision risk. */
+internal const val IDENTITY_HASH_HEX_LENGTH = 32
+
+/**
+ * A length-prefixed SHA-256 over [fields], as hex. Each field is tagged present or
+ * null and, when present, its byte length precedes its bytes, so no field bleeds
+ * into the next and null stays distinct from any string, an empty one included. The
+ * technique DigestEngine's content fingerprint uses, shared by the places that
+ * derive an id from a digest's fields.
+ */
+internal fun stableHash(vararg fields: String?): String {
+    val sha = MessageDigest.getInstance("SHA-256")
+    for (field in fields) {
+        if (field == null) {
+            sha.update(0.toByte())
+        } else {
+            sha.update(1.toByte())
+            val bytes = field.toByteArray(Charsets.UTF_8)
+            sha.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+            sha.update(bytes)
+        }
+    }
+    return sha.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
 
 /**
  * The display name shown when a source path yields no name of its own. A

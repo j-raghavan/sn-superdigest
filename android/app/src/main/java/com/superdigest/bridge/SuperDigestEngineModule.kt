@@ -36,6 +36,7 @@ class SuperDigestEngineModule(
     init {
         restore(File(reactApplicationContext.filesDir, LINKS_FILE)) { engine.links.load(it) }
         restore(File(reactApplicationContext.filesDir, THEMES_FILE)) { engine.themeChoices.load(it) }
+        restore(File(reactApplicationContext.filesDir, AMBIGUOUS_FILE)) { engine.ambiguousBaseIds.load(it) }
         engine.setProgressListener(
             ProgressListener { progress ->
                 reactApplicationContext
@@ -155,6 +156,31 @@ class SuperDigestEngineModule(
         }
     }
 
+    /**
+     * Saves the set of known-ambiguous key-less base ids after a load that learned a
+     * new one, so the "once ambiguous, never handed out bare again" rule survives a
+     * restart. Writes to a temp file and atomically renames it over the target, and
+     * marks the set persisted only once that succeeds, so a failed write is retried
+     * on the next load rather than silently lost. Does nothing when nothing changed.
+     * Never fails the call: the only cost of a failure is relearning the ambiguity
+     * the next time the colliding digests are seen together.
+     */
+    private fun persistAmbiguousBaseIds() {
+        if (!engine.ambiguousBaseIdsNeedPersist()) return
+        val file = File(reactApplicationContext.filesDir, AMBIGUOUS_FILE)
+        val temp = File(reactApplicationContext.filesDir, "$AMBIGUOUS_FILE.tmp")
+        try {
+            temp.writeText(engine.ambiguousBaseIds.toJson())
+            if (temp.renameTo(file)) {
+                engine.markAmbiguousBaseIdsPersisted()
+            } else {
+                temp.delete()
+            }
+        } catch (ignored: IOException) {
+            temp.delete()
+        }
+    }
+
     override fun getName(): String = NAME
 
     /** Resolves the current engine status: schema version and digest count. */
@@ -172,6 +198,7 @@ class SuperDigestEngineModule(
         try {
             val count = engine.importBackup(File(path).readBytes())
             restoreClusterSnapshot()
+            persistAmbiguousBaseIds()
             promise.resolve(count)
         } catch (error: IOException) {
             promise.reject(ERR_IMPORT, error)
@@ -192,8 +219,11 @@ class SuperDigestEngineModule(
             val digests = KnowledgeProvider.read(reactApplicationContext.contentResolver)
             val outcome = engine.load(digests)
             val snapshotHit = restoreClusterSnapshot()
+            persistAmbiguousBaseIds()
             logRefreshTrace(outcome, snapshotHit)
-            promise.resolve(digests.size)
+            // The engine's count, not the raw row count: load collapses any repeated
+            // id, so this matches what a backup import of the same data would report.
+            promise.resolve(outcome.digestCount)
         } catch (error: SecurityException) {
             promise.reject(ERR_PROVIDER, error)
         } catch (error: IllegalArgumentException) {
@@ -441,6 +471,7 @@ class SuperDigestEngineModule(
         private const val TRACE_TAG = "SUPERDIGEST"
         private const val LINKS_FILE = "link-decisions.json"
         private const val THEMES_FILE = "theme-decisions.json"
+        private const val AMBIGUOUS_FILE = "ambiguous-ids.json"
         private const val CLUSTERS_FILE = "cluster-snapshot.json"
         private const val HELP_FILE = "help-seen"
         private const val EXPORT_DIR = "export"
