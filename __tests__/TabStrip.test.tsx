@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import TabStrip from '../src/ui/TabStrip';
 import {textOf} from './helpers/render';
@@ -53,6 +53,25 @@ test('fills the selected tab dark and leaves the rest light', () => {
 
   expect(tabStyle(renderer!, 'all').backgroundColor).toBe('#000000'); // COLORS.ink
   expect(tabStyle(renderer!, 'map').backgroundColor).toBe('#ececec'); // COLORS.fill
+});
+
+test('sizes the label and count large enough to read on e-ink', () => {
+  let renderer: ReactTestRenderer.ReactTestRenderer;
+  act(() => {
+    renderer = ReactTestRenderer.create(
+      <TabStrip
+        tabs={[{key: 'all', label: 'All', count: 3}]}
+        selectedKey="all"
+        onSelect={jest.fn()}
+      />,
+    );
+  });
+
+  const texts = renderer!.root.findAllByType(Text);
+  const label = texts.find(text => text.props.children === 'All');
+  const count = texts.find(text => text.props.children === 3);
+  expect(StyleSheet.flatten(label!.props.style).fontSize).toBe(18);
+  expect(StyleSheet.flatten(count!.props.style).fontSize).toBe(16);
 });
 
 test('renders no flaps when there are no tabs', () => {
