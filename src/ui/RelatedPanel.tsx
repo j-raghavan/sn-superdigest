@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {CONNECTION_TYPES, Digest, Neighbour, engine} from '../native/engine';
 import {groupRelated, relationReasons, sourceLabel} from '../domain/relations';
+import {highlight, keywordTerms} from '../domain/highlight';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 // Shows the digests most related to one the user tapped, each with a short
@@ -157,10 +158,20 @@ function NeighbourRow({
 }): React.JSX.Element {
   const reasons = relationReasons(base, neighbour);
   const id = neighbour.digest.id;
+  // Bold the terms this neighbour shares with the tapped digest, inside its own
+  // passage, so the reason the two are linked is visible in the text itself and
+  // not only in the reason line below it.
+  const shared = keywordTerms(neighbour.sharedTerms);
   return (
     <View style={styles.card}>
       <Text style={styles.cardText} numberOfLines={3}>
-        {neighbour.digest.text}
+        {shared.length === 0
+          ? neighbour.digest.text
+          : highlight(neighbour.digest.text, shared).map((segment, index) => (
+              <Text key={index} style={segment.match ? styles.shared : undefined}>
+                {segment.text}
+              </Text>
+            ))}
       </Text>
       {reasons.length > 0 ? (
         <Text style={styles.reason}>{reasons.join(' · ')}</Text>
@@ -245,6 +256,7 @@ const styles = StyleSheet.create({
     marginBottom: SPACE.md,
   },
   cardText: {fontSize: 19, lineHeight: 26, color: COLORS.ink},
+  shared: {fontWeight: '700'},
   reason: {marginTop: SPACE.sm, fontSize: 15, color: COLORS.muted},
   jump: {marginTop: SPACE.sm, fontSize: 15, color: COLORS.ink, fontWeight: '600'},
   decisions: {flexDirection: 'row', marginTop: SPACE.md},

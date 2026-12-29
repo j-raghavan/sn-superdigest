@@ -1,7 +1,14 @@
-import {highlight, queryTerms} from '../src/domain/highlight';
+import {highlight, keywordTerms, queryTerms} from '../src/domain/highlight';
 
 test('queryTerms lowercases and drops short tokens', () => {
   expect(queryTerms('Deep A learning!')).toEqual(['deep', 'learning']);
+});
+
+test('keywordTerms lowercases, drops short tokens, and dedupes', () => {
+  expect(keywordTerms(['Learning', 'ai', 'A', 'learning'])).toEqual([
+    'learning',
+    'ai',
+  ]);
 });
 
 test('highlight with no terms returns the whole text as one unmatched run', () => {

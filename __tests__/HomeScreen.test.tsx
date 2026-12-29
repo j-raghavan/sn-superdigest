@@ -81,7 +81,7 @@ import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import HomeScreen, {SEARCH_DEBOUNCE_MS} from '../src/ui/HomeScreen';
 import {APP_VERSION} from '../src/version';
-import {makeDigest, textOf} from './helpers/render';
+import {flatStyle, makeDigest, textOf} from './helpers/render';
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -1052,6 +1052,30 @@ test('clearing the query returns to the browse list', async () => {
 
   await type(renderer, '');
   expect(textOf(renderer.toJSON())).toContain('kept note');
+});
+
+test('a theme page bolds its keyword in each digest, without the search underline', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable'}),
+  ]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      keywords: ['deep'],
+      members: [makeDigest({id: '1', text: 'deep work is valuable'})],
+    }),
+  ]);
+  const renderer = await render();
+  await openTheme(renderer, 0);
+
+  const bold = renderer.root.findAll(
+    node =>
+      String(node.type) === 'Text' &&
+      node.props.children === 'deep' &&
+      flatStyle(node.props.style).fontWeight === '700',
+  );
+  expect(bold).toHaveLength(1);
+  // Theme keywords bold only; the underline is reserved for a live search match.
+  expect(flatStyle(bold[0].props.style).textDecorationLine).toBeUndefined();
 });
 
 function themeFixture(overrides: Record<string, unknown>) {
