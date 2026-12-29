@@ -57,7 +57,7 @@ STEPS = [
     (
         "Your passages, by tab",
         "All shows everything. Each theme below groups passages about one idea: tap a "
-        "theme to focus it, and you can rename, pin or merge it.",
+        "theme to focus it, rename, pin or merge it, or make your own.",
         (0, 270, 450, 1680),
         (8, 300, 122, 780),
     ),
@@ -84,8 +84,8 @@ STEPS = [
     ),
     (
         "Open a passage",
-        "Tap any card to read the whole passage. The footer shows where it came from, "
-        "the document and page; Read more opens it too.",
+        "Tap any card to read the whole passage, file it into your own themes, and see "
+        "where it came from, the document and page. Read more opens it too.",
         (300, 545, 1500, 815),
         (315, 556, 1045, 800),
     ),
