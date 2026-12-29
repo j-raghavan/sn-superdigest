@@ -13,6 +13,7 @@ const mockPinTheme = jest.fn();
 const mockMergeThemes = jest.fn();
 const mockUnmergeTheme = jest.fn();
 const mockCreateCustomTheme = jest.fn();
+const mockCreateCustomThemeWith = jest.fn();
 const mockCreateSearchTheme = jest.fn();
 const mockRenameCustomTheme = jest.fn();
 const mockDeleteCustomTheme = jest.fn();
@@ -56,6 +57,8 @@ jest.mock('../src/native/engine', () => ({
     mergeThemes: (a: string, b: string) => mockMergeThemes(a, b),
     unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
     createCustomTheme: (name: string) => mockCreateCustomTheme(name),
+    createCustomThemeWith: (name: string, digestId: string) =>
+      mockCreateCustomThemeWith(name, digestId),
     createSearchTheme: (name: string, query: string) =>
       mockCreateSearchTheme(name, query),
     renameCustomTheme: (id: string, name: string) =>
@@ -97,6 +100,7 @@ beforeEach(() => {
   mockMergeThemes.mockReset().mockResolvedValue(undefined);
   mockUnmergeTheme.mockReset().mockResolvedValue(undefined);
   mockCreateCustomTheme.mockReset().mockResolvedValue('custom-1');
+  mockCreateCustomThemeWith.mockReset().mockResolvedValue('custom-1');
   mockCreateSearchTheme.mockReset().mockResolvedValue('custom-s');
   mockRenameCustomTheme.mockReset().mockResolvedValue(undefined);
   mockDeleteCustomTheme.mockReset().mockResolvedValue(undefined);
@@ -1428,9 +1432,11 @@ test('a digest detail can create a new theme with the idea already in it', async
   await tap(renderer, 'superdigest-detail-theme-new');
   await setText(renderer, 'superdigest-detail-theme-new-name', 'Reading');
   await tap(renderer, 'superdigest-detail-theme-new-save');
-  // Create then file the idea in, which the engine resolves to the new id.
-  expect(mockCreateCustomTheme).toHaveBeenCalledWith('Reading');
-  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-1', '1');
+  // One atomic bridge call creates the theme with the idea already in it, so a
+  // failed save cannot leave an orphan empty theme behind.
+  expect(mockCreateCustomThemeWith).toHaveBeenCalledWith('Reading', '1');
+  expect(mockCreateCustomTheme).not.toHaveBeenCalled();
+  expect(mockAddToCustomTheme).not.toHaveBeenCalled();
 });
 
 test('the merge picker offers only automatic themes, never a custom one', async () => {
@@ -1892,4 +1898,31 @@ test('Save as theme is offered only when the search spans all digests', async ()
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-save-search'}),
   ).toHaveLength(0);
+});
+
+test('a failed saved-search save keeps the query and name for a retry', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'gardening and soil'}), score: 1},
+  ]);
+  mockCreateSearchTheme
+    .mockReset()
+    .mockRejectedValue(new Error('E_PERSIST_CUSTOM_THEMES'));
+
+  const renderer = await render();
+  await type(renderer, 'gardening');
+  await tap(renderer, 'superdigest-save-search');
+  await setText(renderer, 'superdigest-save-search-name', 'Gardens');
+  await tap(renderer, 'superdigest-save-search-save');
+
+  // The failure is shown, and nothing is thrown away: the query still stands, its
+  // results are still on screen, and the name box stays open holding "Gardens".
+  expect(textOf(renderer.toJSON())).toContain("Couldn't save your themes");
+  expect(
+    renderer.root.findByProps({testID: 'superdigest-search'}).props.value,
+  ).toBe('gardening');
+  const nameBox = renderer.root.findByProps({
+    testID: 'superdigest-save-search-name',
+  });
+  expect(nameBox.props.value).toBe('Gardens');
 });

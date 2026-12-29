@@ -231,6 +231,27 @@ class CustomThemesTest {
     }
 
     @Test
+    fun creatingAThemeWithAFirstMemberAddsBoth() {
+        val engine = DigestEngine().apply { load(sampleDigests()) }
+        val id = engine.createCustomThemeWith("Reading", "3")
+        val theme = engine.customThemes.all().single()
+        assertEquals(id, theme.id)
+        assertEquals(listOf("3"), theme.memberIds)
+    }
+
+    @Test
+    fun creatingAThemeWithAFirstMemberIsOneRollbackSoAFailedSaveLeavesNothing() {
+        val engine = DigestEngine().apply { load(sampleDigests()) }
+        val result =
+            engine.customThemes.saveOrRollback({ false }) {
+                engine.createCustomThemeWith("Reading", "3")
+            }
+        assertFalse(result.saved)
+        // Neither the theme nor its first member survives the failed save.
+        assertTrue(engine.customThemes.all().isEmpty())
+    }
+
+    @Test
     fun renamingACustomThemeShowsTheNewLabelAndDeletingItRemovesTheView() {
         val engine = DigestEngine().apply { load(sampleDigests()) }
         val id = engine.createCustomTheme("Old name")

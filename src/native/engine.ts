@@ -148,6 +148,7 @@ type SuperDigestEngineNative = {
   mergeThemes(a: string, b: string): Promise<void>;
   unmergeTheme(signature: string): Promise<void>;
   createCustomTheme(name: string): Promise<string>;
+  createCustomThemeWith(name: string, digestId: string): Promise<string>;
   createSearchTheme(name: string, query: string): Promise<string>;
   renameCustomTheme(id: string, name: string): Promise<void>;
   deleteCustomTheme(id: string): Promise<void>;
@@ -215,6 +216,10 @@ export const engine = {
   // Create a theme the user fills themselves; resolves its new stable id.
   createCustomTheme: (name: string): Promise<string> =>
     native.createCustomTheme(name),
+
+  // Create a theme and file a digest into it in one atomic save.
+  createCustomThemeWith: (name: string, digestId: string): Promise<string> =>
+    native.createCustomThemeWith(name, digestId),
 
   createSearchTheme: (name: string, query: string): Promise<string> =>
     native.createSearchTheme(name, query),

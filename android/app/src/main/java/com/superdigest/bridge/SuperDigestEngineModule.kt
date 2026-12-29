@@ -390,6 +390,20 @@ class SuperDigestEngineModule(
         saveCustomThemes(promise) { engine.createCustomTheme(name) }
     }
 
+    /**
+     * Creates a manual theme named [name] with [digestId] already in it as one
+     * atomic save, persists it, and resolves the new id. One write, so a failed save
+     * leaves neither the theme nor its first member behind.
+     */
+    @ReactMethod
+    fun createCustomThemeWith(
+        name: String,
+        digestId: String,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) { engine.createCustomThemeWith(name, digestId) }
+    }
+
     /** Creates a saved-search theme named [name] for [query], persists it, and resolves its id. */
     @ReactMethod
     fun createSearchTheme(

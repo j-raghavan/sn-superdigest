@@ -415,6 +415,20 @@ class DigestEngine {
     /** Create a manual custom theme named [name]; returns its new stable id. */
     fun createCustomTheme(name: String): String = customThemes.createManual(name)
 
+    /**
+     * Create a manual custom theme named [name] with [digestId] already in it, as one
+     * mutation, so the bridge persists it with a single write and rolls both the
+     * theme and its first member back together if that write fails. Returns the id.
+     */
+    fun createCustomThemeWith(
+        name: String,
+        digestId: String,
+    ): String {
+        val id = customThemes.createManual(name)
+        customThemes.add(id, digestId)
+        return id
+    }
+
     /** Create a saved-search theme named [name] for [query]; returns its new stable id. */
     fun createSearchTheme(
         name: String,

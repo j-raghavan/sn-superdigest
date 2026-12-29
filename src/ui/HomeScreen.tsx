@@ -391,11 +391,16 @@ export default function HomeScreen(): React.JSX.Element {
   // A saved-search theme, created from the current search: save the query, clear
   // the search box, and open the new theme so its live matches are there to see.
   const onCreateSearchTheme = useCallback(
-    async (name: string, searchQuery: string) => {
+    async (name: string, searchQuery: string): Promise<boolean> => {
       let id = '';
-      await saveThemes(async () => {
+      const saved = await saveThemes(async () => {
         id = await engine.createSearchTheme(name, searchQuery);
       });
+      // On a failed save leave the search exactly as it was, so the query, its
+      // results and the proposed name are all still there for a retry.
+      if (!saved) {
+        return false;
+      }
       const next = await engine.themes();
       setThemes(next);
       setQuery('');
@@ -403,6 +408,7 @@ export default function HomeScreen(): React.JSX.Element {
       setResults([]);
       const index = next.findIndex(theme => theme.signature === id);
       setSelected(index >= 0 ? `theme-${index}` : THEMES);
+      return true;
     },
     [saveThemes],
   );
@@ -453,9 +459,11 @@ export default function HomeScreen(): React.JSX.Element {
   // digest the user is looking at.
   const onCreateCustomThemeWith = useCallback(
     async (name: string, digestId: string) => {
+      // One bridge call, one save: the theme and its first member are created and
+      // persisted together, so a failed write leaves neither behind (no orphan
+      // empty theme that a retry would then duplicate).
       await saveThemes(async () => {
-        const id = await engine.createCustomTheme(name);
-        await engine.addToCustomTheme(id, digestId);
+        await engine.createCustomThemeWith(name, digestId);
       });
       await loadThemes();
     },
@@ -831,7 +839,7 @@ function Page({
   onUnmergeTheme: (signature: string) => void;
   onRenameCustomTheme: (id: string, name: string) => void;
   onDeleteCustomTheme: (id: string) => void;
-  onCreateSearchTheme: (name: string, query: string) => void;
+  onCreateSearchTheme: (name: string, query: string) => Promise<boolean>;
   scope: 'theme' | 'all';
   onToggleScope: () => void;
   recent: string[];
@@ -938,13 +946,17 @@ function Page({
             <Pressable
               testID="superdigest-save-search-save"
               style={styles.searchClear}
-              onPress={() => {
+              onPress={async () => {
                 const name = searchName.trim();
-                if (name !== '') {
-                  onCreateSearchTheme(name, query.trim());
+                if (name === '') {
+                  return;
                 }
-                setSearchName('');
-                setSavingSearch(false);
+                // Clear and close only once the save succeeds; on failure the box
+                // stays open with the name so the user can simply try again.
+                if (await onCreateSearchTheme(name, query.trim())) {
+                  setSearchName('');
+                  setSavingSearch(false);
+                }
               }}>
               <Text style={styles.searchClearText}>Save</Text>
             </Pressable>
