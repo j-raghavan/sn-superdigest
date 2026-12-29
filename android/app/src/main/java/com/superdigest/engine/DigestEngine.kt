@@ -20,6 +20,12 @@ import java.security.MessageDigest
 @Suppress("TooManyFunctions")
 class DigestEngine {
     private val importer = BackupImporter()
+
+    // The digests as the two sources handed them in, with unique ids applied, before
+    // the user's own overlay. [applyUserData] derives [digests] from these, so a
+    // change to a user store ([hidden], [digestKeywords]) re-derives through
+    // [reapply] without another read from the source.
+    private var rawDigests: List<Digest> = emptyList()
     private var digests: List<Digest> = emptyList()
     private var index: DigestIndex = DigestIndex(emptyList())
     private var similarity: DigestSimilarity = DigestSimilarity(emptyList())
@@ -65,6 +71,21 @@ class DigestEngine {
 
     /** The user's theme choices (custom names, pins); rename/pin and persist through this. */
     val themeChoices = ThemeDecisions()
+
+    /**
+     * The digests the user has removed from SuperDigest (a soft delete). [applyUserData]
+     * leaves these out of the working set; the device's own collection is never
+     * touched, so a removal is always reversible. Mutate through [hide]/[unhide] and
+     * persist through the bridge.
+     */
+    val hidden = HiddenDigests()
+
+    /**
+     * The keywords the user has added to digests. [applyUserData] attaches them so
+     * they ride into search and show on the digest. Mutate through [addKeyword]/
+     * [removeKeyword] and persist through the bridge.
+     */
+    val digestKeywords = DigestKeywords()
 
     /**
      * The themes the user created and fills themselves. [themeViews] overlays these
@@ -127,33 +148,103 @@ class DigestEngine {
         // duplicate id. Exact duplicates collapse; two distinct digests that collide
         // on an id are both kept, each given a content-derived id, so no record is lost.
         val ambiguousBefore = ambiguousBaseIds.size
-        val digests = incoming.withUniqueIds(ambiguousBaseIds)
+        val raw = incoming.withUniqueIds(ambiguousBaseIds)
         // A newly discovered ambiguous base id has to be persisted even when the
         // digest set is otherwise unchanged below, so note it now, before the
         // early return.
         if (ambiguousBaseIds.size != ambiguousBefore) ambiguousBaseIdsPersisted = false
+        // The working set is the raw digests with the user's overlay applied (hidden
+        // removed, keywords attached), and that is what everything downstream reads.
+        val derived = applyUserData(raw)
         // Structural equality over the data-class digests is the one test for
         // "unchanged", content and order included, so a reload of the identical
         // collection skips the costly index, similarity and clustering rebuild
         // while any change at all (even one with the same timestamps, or only a
         // reorder, which the order-dependent clusterer treats as different) does
         // rebuild. A copy is stored so a caller mutating its list later cannot make
-        // this comparison lie.
-        if (hasLoaded && this.digests == digests) {
+        // this comparison lie. rawDigests is refreshed either way, so a later
+        // [reapply] re-derives from the current source even after a skipped rebuild.
+        if (hasLoaded && this.digests == derived) {
+            rawDigests = raw.toList()
             return LoadOutcome(digestCount = this.digests.size, rebuilt = false, orderChanged = false)
         }
         // Worked out before the swap, while this.digests is still the old set: the
         // reason the rebuild is happening, for the trace (not for any decision).
-        val orderChanged = isReorderOf(this.digests, digests)
+        val orderChanged = isReorderOf(this.digests, derived)
+        rawDigests = raw.toList()
+        rebuild(derived)
+        return LoadOutcome(digestCount = this.digests.size, rebuilt = true, orderChanged = orderChanged)
+    }
+
+    // The raw digests with the user's overlay applied: the ones they removed are
+    // dropped, and each surviving digest carries the keywords they added to it. Pure
+    // and cheap; the costly rebuild of the index, similarity model and clusters is
+    // done by [rebuild] only when the result actually differs.
+    private fun applyUserData(raw: List<Digest>): List<Digest> =
+        raw
+            .asSequence()
+            .filterNot { hidden.contains(it.id) }
+            .map { digest ->
+                val keywords = digestKeywords.of(digest.id)
+                if (keywords.isEmpty()) digest else digest.copy(keywords = keywords)
+            }.toList()
+
+    // Swap in [derived] as the working set and rebuild everything that reads it. The
+    // one place the index, similarity model and cluster cache are replaced, shared by
+    // [load] and [reapply] so they can never drift.
+    private fun rebuild(derived: List<Digest>) {
         progress?.onProgress(Progress(ProgressPhase.READING, 0, 0))
-        this.digests = digests.toList()
-        index = DigestIndex(this.digests)
-        similarity = DigestSimilarity(this.digests)
+        digests = derived.toList()
+        index = DigestIndex(digests)
+        similarity = DigestSimilarity(digests)
         clusterThreshold = null
         clusterCache = emptyList()
         clustersPersisted = true
         hasLoaded = true
-        return LoadOutcome(digestCount = this.digests.size, rebuilt = true, orderChanged = orderChanged)
+    }
+
+    /**
+     * Re-derive the working set from the unchanged source after a user store changed,
+     * rebuilding only when the result differs (hiding a digest, or adding its first
+     * keyword, does; adding a keyword the digest already had does not). Nothing loaded
+     * yet means there is nothing to re-derive. Public so the bridge can call it after
+     * rolling a store back on a failed write, to re-sync the working set.
+     */
+    fun reapplyUserData() {
+        if (!hasLoaded) return
+        val derived = applyUserData(rawDigests)
+        if (digests == derived) return
+        rebuild(derived)
+    }
+
+    /** Remove digest [id] from SuperDigest (reversible); re-derives the working set. */
+    fun hide(id: String) {
+        hidden.hide(id)
+        reapplyUserData()
+    }
+
+    /** Restore a removed digest [id]; re-derives the working set. */
+    fun unhide(id: String) {
+        hidden.unhide(id)
+        reapplyUserData()
+    }
+
+    /** Add the user keyword [keyword] to digest [id]; re-derives so search picks it up. */
+    fun addKeyword(
+        id: String,
+        keyword: String,
+    ) {
+        digestKeywords.add(id, keyword)
+        reapplyUserData()
+    }
+
+    /** Remove the user keyword [keyword] from digest [id]; re-derives the working set. */
+    fun removeKeyword(
+        id: String,
+        keyword: String,
+    ) {
+        digestKeywords.remove(id, keyword)
+        reapplyUserData()
     }
 
     // True when [incoming] holds the same digest ids as [previous] (the same

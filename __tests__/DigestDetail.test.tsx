@@ -43,6 +43,25 @@ async function render(props: Partial<React.ComponentProps<typeof DigestDetail>>)
   return renderer!;
 }
 
+test('shows the user keywords when the digest has any', async () => {
+  const withKeywords = makeDigest({
+    id: '1',
+    text: 'deep work is valuable',
+    keywords: ['focus', 'attention'],
+  });
+  const content = textOf((await render({digest: withKeywords})).toJSON());
+  expect(content).toContain('Keywords');
+  expect(content).toContain('focus');
+  expect(content).toContain('attention');
+});
+
+test('omits the keywords section when the digest has none', async () => {
+  const content = textOf(
+    (await render({digest: makeDigest({id: '1', text: 'plain'})})).toJSON(),
+  );
+  expect(content).not.toContain('Keywords');
+});
+
 test('shows a title, the excerpt, annotations and source', async () => {
   const digest = makeDigest({
     id: '1',

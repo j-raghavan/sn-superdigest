@@ -82,6 +82,24 @@ export default function DigestDetail({
           onCreateWith={onCreateCustomThemeWith}
         />
 
+        {digest.keywords.length > 0 ? (
+          <>
+            <Text style={styles.sectionLabel}>Keywords</Text>
+            <View style={styles.keywords} testID="superdigest-detail-keywords">
+              {digest.keywords.map(keyword => (
+                <View
+                  key={keyword}
+                  style={styles.keyword}
+                  testID={`superdigest-detail-keyword-${keyword}`}>
+                  <Text style={styles.keywordText} numberOfLines={1}>
+                    {keyword}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
+
         <Text style={styles.sectionLabel}>Related ideas</Text>
         {related.length === 0 ? (
           <Text style={styles.sectionBody}>No related digests yet</Text>
@@ -161,6 +179,18 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   sectionBody: {marginTop: SPACE.sm, fontSize: 17, color: COLORS.ink, lineHeight: 24},
+  keywords: {flexDirection: 'row', flexWrap: 'wrap', marginTop: SPACE.sm},
+  keyword: {
+    marginRight: SPACE.sm,
+    marginBottom: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderWidth: 1,
+    borderColor: COLORS.ink,
+    borderRadius: RADIUS,
+    backgroundColor: COLORS.ink,
+  },
+  keywordText: {fontSize: 15, color: COLORS.paper, fontWeight: '600'},
   related: {
     marginTop: SPACE.md,
     borderWidth: 1,

@@ -44,6 +44,11 @@ jest.mock('react-native', () => ({
         mockAddToCustomTheme(id, digestId),
       removeFromCustomTheme: (id: string, digestId: string) =>
         mockRemoveFromCustomTheme(id, digestId),
+      hideDigest: (id: string) => mockHideDigest(id),
+      unhideDigest: (id: string) => mockUnhideDigest(id),
+      addKeyword: (id: string, keyword: string) => mockAddKeyword(id, keyword),
+      removeKeyword: (id: string, keyword: string) =>
+        mockRemoveKeyword(id, keyword),
       export: (asMarkdown: boolean) => mockExport(asMarkdown),
       exportResearch: () => mockExportResearch(),
       helpSeen: (dir: string | null) => mockHelpSeen(dir),
@@ -75,6 +80,10 @@ const mockRenameCustomTheme = jest.fn();
 const mockDeleteCustomTheme = jest.fn();
 const mockAddToCustomTheme = jest.fn();
 const mockRemoveFromCustomTheme = jest.fn();
+const mockHideDigest = jest.fn();
+const mockUnhideDigest = jest.fn();
+const mockAddKeyword = jest.fn();
+const mockRemoveKeyword = jest.fn();
 const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
 const mockHelpSeen = jest.fn();
@@ -98,6 +107,7 @@ function makeDigest(id: string): Digest {
     createdAt: 0,
     modifiedAt: 0,
     hasHandwriting: false,
+    keywords: [],
   };
 }
 
@@ -127,6 +137,10 @@ beforeEach(() => {
     mockDeleteCustomTheme,
     mockAddToCustomTheme,
     mockRemoveFromCustomTheme,
+    mockHideDigest,
+    mockUnhideDigest,
+    mockAddKeyword,
+    mockRemoveKeyword,
     mockExport,
     mockExportResearch,
     mockHelpSeen,
@@ -277,6 +291,30 @@ test('removeFromCustomTheme forwards the theme and digest ids', async () => {
   mockRemoveFromCustomTheme.mockResolvedValue(undefined);
   await engine.removeFromCustomTheme('custom-1', 'kb-9');
   expect(mockRemoveFromCustomTheme).toHaveBeenCalledWith('custom-1', 'kb-9');
+});
+
+test('hideDigest forwards the digest id', async () => {
+  mockHideDigest.mockResolvedValue(undefined);
+  await engine.hideDigest('kb-9');
+  expect(mockHideDigest).toHaveBeenCalledWith('kb-9');
+});
+
+test('unhideDigest forwards the digest id', async () => {
+  mockUnhideDigest.mockResolvedValue(undefined);
+  await engine.unhideDigest('kb-9');
+  expect(mockUnhideDigest).toHaveBeenCalledWith('kb-9');
+});
+
+test('addKeyword forwards the digest id and keyword', async () => {
+  mockAddKeyword.mockResolvedValue(undefined);
+  await engine.addKeyword('kb-9', 'focus');
+  expect(mockAddKeyword).toHaveBeenCalledWith('kb-9', 'focus');
+});
+
+test('removeKeyword forwards the digest id and keyword', async () => {
+  mockRemoveKeyword.mockResolvedValue(undefined);
+  await engine.removeKeyword('kb-9', 'focus');
+  expect(mockRemoveKeyword).toHaveBeenCalledWith('kb-9', 'focus');
 });
 
 test('approveLink decides the link as confirmed', async () => {

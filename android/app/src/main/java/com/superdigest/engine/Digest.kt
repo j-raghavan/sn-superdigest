@@ -45,8 +45,12 @@ data class Provenance(
  * comment or bumping the modification time does not change it. The engine gives
  * every digest a unique id on load (collapsing only exact duplicates), so
  * everything downstream can key by it.
- * Times are epoch milliseconds. Everything downstream reads this record, never
- * the backup's own shape.
+ * Times are epoch milliseconds. [keywords] are the words the user added to this
+ * digest themselves ([DigestKeywords]); the two data sources leave them empty and
+ * the engine attaches them when it derives its working set, so they ride into
+ * full-text search and are shown back on the digest. They are not part of its
+ * identity (an id and the ambiguous-id hash ignore them). Everything downstream
+ * reads this record, never the backup's own shape.
  */
 data class Digest(
     val id: String,
@@ -56,6 +60,7 @@ data class Digest(
     val createdAt: Long,
     val modifiedAt: Long,
     val hasHandwriting: Boolean,
+    val keywords: List<String> = emptyList(),
 )
 
 /**
@@ -170,7 +175,12 @@ fun documentNameFromPath(path: String): String {
  */
 internal fun Digest.searchText(): String {
     val name = if (provenance.documentName == UNTITLED_DIGEST) "" else provenance.documentName
-    return "$text $comment $name"
+    val base = "$text $comment $name"
+    // The user's own keywords join the search text, so a digest is reachable by a
+    // word they attached even when it is nowhere in the passage. Appended only when
+    // present, so a digest with none keeps its exact prior search text, and they
+    // stay out of discoveryText, so an added keyword never reshapes the themes.
+    return if (keywords.isEmpty()) base else "$base ${keywords.joinToString(" ")}"
 }
 
 /**
