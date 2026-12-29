@@ -116,6 +116,70 @@ class DigestUserDataTest {
         assertFalse(themeOfOne.members.any { it.id == "2" })
     }
 
+    @Test
+    fun hideManyRemovesEveryGivenDigestInOnePass() {
+        val engine = DigestEngine()
+        engine.load(
+            listOf(digest("1", "alpha unique"), digest("2", "beta separate"), digest("3", "gamma distinct")),
+        )
+
+        engine.hideMany(listOf("1", "3"))
+
+        assertEquals(listOf("beta separate"), engine.all().map { it.text })
+    }
+
+    @Test
+    fun unhideManyRestoresEveryGivenDigest() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "alpha unique"), digest("2", "beta separate")))
+        engine.hideMany(listOf("1", "2"))
+
+        engine.unhideMany(listOf("1", "2"))
+
+        assertEquals(listOf("alpha unique", "beta separate"), engine.all().map { it.text })
+    }
+
+    @Test
+    fun addKeywordToManyTagsEveryGivenDigest() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "alpha unique"), digest("2", "beta separate")))
+
+        engine.addKeywordToMany(listOf("1", "2"), "zebra")
+
+        assertEquals(2, engine.search("zebra").size)
+        assertEquals(listOf("zebra"), engine.all().first { it.id == "1" }.keywords)
+        assertEquals(listOf("zebra"), engine.all().first { it.id == "2" }.keywords)
+    }
+
+    @Test
+    fun addManyToCustomThemeFilesEveryGivenDigest() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "alpha unique"), digest("2", "beta separate")))
+        val id = engine.createCustomTheme("Keepers")
+
+        engine.addManyToCustomTheme(id, listOf("1", "2"))
+
+        val members =
+            engine
+                .themeViews()
+                .first { it.signature == id }
+                .cluster.members
+                .map { it.id }
+        assertEquals(listOf("1", "2"), members)
+    }
+
+    @Test
+    fun createCustomThemeWithManyCreatesAThemeHoldingEveryGivenDigest() {
+        val engine = DigestEngine()
+        engine.load(listOf(digest("1", "alpha unique"), digest("2", "beta separate")))
+
+        val id = engine.createCustomThemeWithMany("Keepers", listOf("1", "2"))
+
+        val theme = engine.themeViews().first { it.signature == id }
+        assertEquals("Keepers", theme.cluster.label)
+        assertEquals(listOf("1", "2"), theme.cluster.members.map { it.id })
+    }
+
     private fun digest(
         id: String,
         text: String,

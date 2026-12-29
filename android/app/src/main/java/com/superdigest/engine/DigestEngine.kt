@@ -247,6 +247,31 @@ class DigestEngine {
         reapplyUserData()
     }
 
+    /**
+     * Remove every digest in [ids] from SuperDigest (reversible); re-derives the working
+     * set once for the whole batch rather than once per id, so a multi-select removal is
+     * one clustering rebuild, not one each.
+     */
+    fun hideMany(ids: List<String>) {
+        ids.forEach { hidden.hide(it) }
+        reapplyUserData()
+    }
+
+    /** Restore every digest in [ids]; re-derives the working set once for the batch. */
+    fun unhideMany(ids: List<String>) {
+        ids.forEach { hidden.unhide(it) }
+        reapplyUserData()
+    }
+
+    /** Add the user keyword [keyword] to every digest in [ids]; re-derives once for the batch. */
+    fun addKeywordToMany(
+        ids: List<String>,
+        keyword: String,
+    ) {
+        ids.forEach { digestKeywords.add(it, keyword) }
+        reapplyUserData()
+    }
+
     // True when [incoming] holds the same digest ids as [previous] (the same
     // multiset) but in a different order. Strictly an id-order change, not a claim
     // about why: an unstable provider sort produces it, but so does a legitimate
@@ -520,6 +545,20 @@ class DigestEngine {
         return id
     }
 
+    /**
+     * Create a manual custom theme named [name] with every digest in [digestIds] already
+     * in it, as one mutation, so the bridge persists it with a single write and rolls the
+     * theme and all its members back together if that write fails. Returns the id.
+     */
+    fun createCustomThemeWithMany(
+        name: String,
+        digestIds: List<String>,
+    ): String {
+        val id = customThemes.createManual(name)
+        digestIds.forEach { customThemes.add(id, it) }
+        return id
+    }
+
     /** Create a saved-search theme named [name] for [query]; returns its new stable id. */
     fun createSearchTheme(
         name: String,
@@ -540,6 +579,14 @@ class DigestEngine {
         id: String,
         digestId: String,
     ) = customThemes.add(id, digestId)
+
+    /** Add every digest in [digestIds] to the manual theme [id] (ignored for a saved-search theme). */
+    fun addManyToCustomTheme(
+        id: String,
+        digestIds: List<String>,
+    ) {
+        digestIds.forEach { customThemes.add(id, it) }
+    }
 
     /** Remove digest [digestId] from theme [id]: a manual member, or a saved-search exclusion. */
     fun removeFromCustomTheme(

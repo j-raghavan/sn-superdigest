@@ -11,25 +11,39 @@ import {COLORS, SPACE} from './theme';
 // the passage: a search underlines as well as bolds, so a transient match stands
 // out hard; a theme's own keywords bold only (underline off), so browsing a theme
 // shows why each passage belongs without littering the page with underlines.
+//
+// In selection mode (selectable) a tap toggles the card's place in a multi-select
+// instead of opening it, long press is off, and a checkbox shows whether it is
+// picked, so the same cards drive both reading and bulk actions.
 function DigestCard({
   digest,
   onOpen,
   onLongPress,
   terms,
   underline = true,
+  selectable,
+  selected,
+  onToggleSelect,
 }: {
   digest: Digest;
   onOpen: (digest: Digest) => void;
   onLongPress?: (digest: Digest) => void;
   terms: string[];
   underline?: boolean;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (digest: Digest) => void;
 }): React.JSX.Element {
   return (
     <Pressable
       testID={`superdigest-card-${digest.id}`}
-      style={styles.card}
-      onPress={() => onOpen(digest)}
-      onLongPress={onLongPress ? () => onLongPress(digest) : undefined}>
+      style={selected ? [styles.card, styles.cardSelected] : styles.card}
+      onPress={() =>
+        selectable && onToggleSelect ? onToggleSelect(digest) : onOpen(digest)
+      }
+      onLongPress={
+        !selectable && onLongPress ? () => onLongPress(digest) : undefined
+      }>
       <Text style={styles.text} numberOfLines={5}>
         {terms.length === 0
           ? digest.text
@@ -48,13 +62,20 @@ function DigestCard({
             ))}
       </Text>
       <View style={styles.footer}>
+        {selectable ? (
+          <Text
+            testID={`superdigest-card-${digest.id}-check`}
+            style={styles.check}>
+            {selected ? '☑' : '☐'}
+          </Text>
+        ) : null}
         <Text style={styles.source} numberOfLines={1}>
           {sourceLabel(digest)}
         </Text>
         {digest.hasHandwriting ? (
           <Text style={styles.badge}>handwritten</Text>
         ) : null}
-        <Text style={styles.more}>Read more ›</Text>
+        {selectable ? null : <Text style={styles.more}>Read more ›</Text>}
       </View>
       <View style={styles.rule} />
     </Pressable>
@@ -68,6 +89,12 @@ export default React.memo(DigestCard);
 
 const styles = StyleSheet.create({
   card: {paddingTop: SPACE.md},
+  cardSelected: {
+    backgroundColor: COLORS.fill,
+    borderRadius: 8,
+    paddingHorizontal: SPACE.sm,
+  },
+  check: {fontSize: 16, color: COLORS.ink, marginRight: SPACE.sm},
   text: {fontSize: 18, lineHeight: 26, color: COLORS.ink, fontFamily: 'serif'},
   match: {fontWeight: '700', textDecorationLine: 'underline'},
   emphasis: {fontWeight: '700'},
