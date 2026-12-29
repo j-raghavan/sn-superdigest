@@ -1651,6 +1651,34 @@ test('a blank saved-search name creates nothing', async () => {
   expect(mockCreateSearchTheme).not.toHaveBeenCalled();
 });
 
+test('a double tap on save creates the saved search only once', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'gardening and soil'}), score: 1},
+  ]);
+  // Hold the first save open so the second tap lands while it is still in flight.
+  let release: (id: string) => void = () => {};
+  mockCreateSearchTheme.mockReturnValue(
+    new Promise<string>(resolve => {
+      release = resolve;
+    }),
+  );
+
+  const renderer = await render();
+  await type(renderer, 'gardening');
+  await tap(renderer, 'superdigest-save-search');
+  await setText(renderer, 'superdigest-save-search-name', 'Gardens');
+
+  await tap(renderer, 'superdigest-save-search-save');
+  await tap(renderer, 'superdigest-save-search-save');
+  expect(mockCreateSearchTheme).toHaveBeenCalledTimes(1);
+
+  // Let the held save finish so nothing is left pending.
+  await act(async () => {
+    release('custom-s');
+  });
+});
+
 test('a long press on a card opens the theme picker and files the idea in', async () => {
   mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
   mockThemes.mockResolvedValue([

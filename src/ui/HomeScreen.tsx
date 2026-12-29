@@ -886,6 +886,10 @@ function Page({
   const [merging, setMerging] = useState(false);
   const [savingSearch, setSavingSearch] = useState(false);
   const [searchName, setSearchName] = useState('');
+  // Guards the saved-search Save against a double tap: a ref so a second tap sees
+  // it set in the same tick, before any re-render. Reset in a finally, so a failed
+  // save (or one that leaves the box open) can be retried.
+  const savingSearchInFlight = useRef(false);
   // Leave rename and merge modes whenever the shown theme changes (switching tabs).
   const signature = theme?.signature;
   useEffect(() => {
@@ -948,14 +952,19 @@ function Page({
               style={styles.searchClear}
               onPress={async () => {
                 const name = searchName.trim();
-                if (name === '') {
+                if (name === '' || savingSearchInFlight.current) {
                   return;
                 }
-                // Clear and close only once the save succeeds; on failure the box
-                // stays open with the name so the user can simply try again.
-                if (await onCreateSearchTheme(name, query.trim())) {
-                  setSearchName('');
-                  setSavingSearch(false);
+                savingSearchInFlight.current = true;
+                try {
+                  // Clear and close only once the save succeeds; on failure the box
+                  // stays open with the name so the user can simply try again.
+                  if (await onCreateSearchTheme(name, query.trim())) {
+                    setSearchName('');
+                    setSavingSearch(false);
+                  }
+                } finally {
+                  savingSearchInFlight.current = false;
                 }
               }}>
               <Text style={styles.searchClearText}>Save</Text>
