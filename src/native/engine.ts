@@ -27,6 +27,9 @@ export type Digest = {
   createdAt: number;
   modifiedAt: number;
   hasHandwriting: boolean;
+  // The keywords the user added to this digest themselves. Empty for most; the
+  // engine attaches them so they are searchable and shown on the digest.
+  keywords: string[];
 };
 
 export type SearchResult = {digest: Digest; score: number};
@@ -154,6 +157,10 @@ type SuperDigestEngineNative = {
   deleteCustomTheme(id: string): Promise<void>;
   addToCustomTheme(id: string, digestId: string): Promise<void>;
   removeFromCustomTheme(id: string, digestId: string): Promise<void>;
+  hideDigest(id: string): Promise<void>;
+  unhideDigest(id: string): Promise<void>;
+  addKeyword(id: string, keyword: string): Promise<void>;
+  removeKeyword(id: string, keyword: string): Promise<void>;
   export(asMarkdown: boolean): Promise<string>;
 };
 
@@ -235,6 +242,17 @@ export const engine = {
   // Remove a digest from a custom theme; it returns to its automatic theme.
   removeFromCustomTheme: (id: string, digestId: string): Promise<void> =>
     native.removeFromCustomTheme(id, digestId),
+  // Remove a digest from SuperDigest (a reversible soft delete; the device's own
+  // Digest collection is never touched).
+  hideDigest: (id: string): Promise<void> => native.hideDigest(id),
+  // Restore a removed digest.
+  unhideDigest: (id: string): Promise<void> => native.unhideDigest(id),
+  // Add a keyword to a digest, so it is searchable by it and shows it.
+  addKeyword: (id: string, keyword: string): Promise<void> =>
+    native.addKeyword(id, keyword),
+  // Remove a keyword the user added to a digest.
+  removeKeyword: (id: string, keyword: string): Promise<void> =>
+    native.removeKeyword(id, keyword),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.
   approveLink: (a: string, b: string): Promise<void> =>
     native.decideLink(a, b, true),

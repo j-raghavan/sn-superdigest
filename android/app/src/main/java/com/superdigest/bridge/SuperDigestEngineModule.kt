@@ -38,6 +38,8 @@ class SuperDigestEngineModule(
         restore(File(reactApplicationContext.filesDir, LINKS_FILE)) { engine.links.load(it) }
         restore(File(reactApplicationContext.filesDir, THEMES_FILE)) { engine.themeChoices.load(it) }
         restore(File(reactApplicationContext.filesDir, CUSTOM_FILE)) { engine.customThemes.load(it) }
+        restore(File(reactApplicationContext.filesDir, HIDDEN_FILE)) { engine.hidden.load(it) }
+        restore(File(reactApplicationContext.filesDir, KEYWORDS_FILE)) { engine.digestKeywords.load(it) }
         restore(File(reactApplicationContext.filesDir, AMBIGUOUS_FILE)) { engine.ambiguousBaseIds.load(it) }
         engine.setProgressListener(
             ProgressListener { progress ->
@@ -209,6 +211,49 @@ class SuperDigestEngineModule(
             promise.resolve(result.value)
         } else {
             promise.reject("E_PERSIST_CUSTOM_THEMES", "Could not save the custom themes")
+        }
+    }
+
+    /**
+     * Run a digest-removal [mutate] (an [engine] call that changes [DigestEngine.hidden]
+     * and re-derives the working set) and persist the store atomically. On a failed
+     * write the store is rolled back to the snapshot and the working set re-derived,
+     * so a failed removal leaves nothing hidden in memory, and the promise is rejected
+     * so the UI can say so. The rebuild [mutate] already triggered is cheap and runs
+     * at most twice only on the rare write failure.
+     */
+    private fun saveHidden(
+        promise: Promise,
+        mutate: () -> Unit,
+    ) {
+        val snapshot = engine.hidden.toJson()
+        mutate()
+        if (AtomicWrite.write(File(reactApplicationContext.filesDir, HIDDEN_FILE), engine.hidden.toJson())) {
+            promise.resolve(null)
+        } else {
+            engine.hidden.load(snapshot)
+            engine.reapplyUserData()
+            promise.reject("E_PERSIST_HIDDEN", "Could not save the removed digests")
+        }
+    }
+
+    /**
+     * Run a keyword [mutate] (an [engine] call that changes [DigestEngine.digestKeywords]
+     * and re-derives the working set) and persist the store atomically, rolling back and
+     * re-deriving on a failed write exactly as [saveHidden] does.
+     */
+    private fun saveKeywords(
+        promise: Promise,
+        mutate: () -> Unit,
+    ) {
+        val snapshot = engine.digestKeywords.toJson()
+        mutate()
+        if (AtomicWrite.write(File(reactApplicationContext.filesDir, KEYWORDS_FILE), engine.digestKeywords.toJson())) {
+            promise.resolve(null)
+        } else {
+            engine.digestKeywords.load(snapshot)
+            engine.reapplyUserData()
+            promise.reject("E_PERSIST_KEYWORDS", "Could not save the keyword")
         }
     }
 
@@ -465,6 +510,44 @@ class SuperDigestEngineModule(
         }
     }
 
+    /** Removes digest [id] from SuperDigest (a reversible soft delete), persists it, and resolves. */
+    @ReactMethod
+    fun hideDigest(
+        id: String,
+        promise: Promise,
+    ) {
+        saveHidden(promise) { engine.hide(id) }
+    }
+
+    /** Restores a removed digest [id], persists it, and resolves. */
+    @ReactMethod
+    fun unhideDigest(
+        id: String,
+        promise: Promise,
+    ) {
+        saveHidden(promise) { engine.unhide(id) }
+    }
+
+    /** Adds the user keyword [keyword] to digest [id], persists it, and resolves. */
+    @ReactMethod
+    fun addKeyword(
+        id: String,
+        keyword: String,
+        promise: Promise,
+    ) {
+        saveKeywords(promise) { engine.addKeyword(id, keyword) }
+    }
+
+    /** Removes the user keyword [keyword] from digest [id], persists it, and resolves. */
+    @ReactMethod
+    fun removeKeyword(
+        id: String,
+        keyword: String,
+        promise: Promise,
+    ) {
+        saveKeywords(promise) { engine.removeKeyword(id, keyword) }
+    }
+
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
     @ReactMethod
     fun themeGraph(promise: Promise) {
@@ -587,6 +670,8 @@ class SuperDigestEngineModule(
         private const val LINKS_FILE = "link-decisions.json"
         private const val THEMES_FILE = "theme-decisions.json"
         private const val CUSTOM_FILE = "custom-themes.json"
+        private const val HIDDEN_FILE = "hidden-digests.json"
+        private const val KEYWORDS_FILE = "digest-keywords.json"
         private const val AMBIGUOUS_FILE = "ambiguous-ids.json"
         private const val CLUSTERS_FILE = "cluster-snapshot.json"
         private const val HELP_FILE = "help-seen"

@@ -24,7 +24,6 @@ import {queryTerms} from '../domain/highlight';
 import {openSource, pickBackup} from '../native/host';
 import TabStrip, {Tab} from './TabStrip';
 import ThemesList from './ThemesList';
-import ThemeChips from './ThemeChips';
 import DigestCard from './DigestCard';
 import BinderRings from './BinderRings';
 import RelatedPanel from './RelatedPanel';
@@ -34,6 +33,7 @@ import KnowledgeTimeline from './KnowledgeTimeline';
 import HelpOverlay from './HelpOverlay';
 import LoadingOverlay from './LoadingOverlay';
 import DigestDetail from './DigestDetail';
+import DigestActionsPanel from './DigestActionsPanel';
 import {COLORS, RADIUS, SPACE} from './theme';
 import {APP_VERSION} from '../version';
 
@@ -72,11 +72,17 @@ export default function HomeScreen(): React.JSX.Element {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [detail, setDetail] = useState<Digest | null>(null);
   const [related, setRelated] = useState<Digest | null>(null);
-  // The digest whose quick theme picker is open (from a long press on a card).
-  const [picker, setPicker] = useState<Digest | null>(null);
+  // The digest whose actions panel is open (from a long press on a card): keywords,
+  // filing into a theme, and removal.
+  const [actions, setActions] = useState<Digest | null>(null);
   const [columns, setColumns] = useState<1 | 2>(2);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // A transient banner with an Undo, used after a reversible action (removing a
+  // digest), so the reader can take it straight back.
+  const [undo, setUndo] = useState<{text: string; onUndo: () => void} | null>(
+    null,
+  );
   const [mapMode, setMapMode] = useState<'tree' | 'graph' | 'timeline'>('tree');
   const [recent, setRecent] = useState<string[]>([]);
   const [scope, setScope] = useState<'theme' | 'all'>('all');
@@ -470,6 +476,96 @@ export default function HomeScreen(): React.JSX.Element {
     [saveThemes, loadThemes],
   );
 
+  // Run a digest edit that the bridge may reject (and roll back) on a failed
+  // write. On rejection it surfaces [failNotice] and returns false, so nothing on
+  // screen claims a change that was not saved; a true return lets the caller go on.
+  const runSaving = useCallback(
+    async (edit: () => Promise<void>, failNotice: string): Promise<boolean> => {
+      try {
+        await edit();
+        return true;
+      } catch {
+        setNotice(failNotice);
+        return false;
+      }
+    },
+    [],
+  );
+
+  // After a keyword edit, re-read the digests and refresh the two places that may
+  // hold the edited one (the open actions panel and the open detail), so the
+  // keyword appears or disappears there at once. Themes are left alone: a user
+  // keyword is search-only and never reshapes them.
+  const refreshDigest = useCallback(async (id: string) => {
+    const all = await engine.all();
+    setDigests(all);
+    const updated = all.find(digest => digest.id === id);
+    if (updated) {
+      setActions(current => (current && current.id === id ? updated : current));
+      setDetail(current => (current && current.id === id ? updated : current));
+    }
+  }, []);
+
+  const onAddKeyword = useCallback(
+    async (id: string, keyword: string) => {
+      const saved = await runSaving(
+        () => engine.addKeyword(id, keyword),
+        "Couldn't save the keyword. Nothing was changed.",
+      );
+      if (saved) {
+        await refreshDigest(id);
+      }
+    },
+    [runSaving, refreshDigest],
+  );
+
+  const onRemoveKeyword = useCallback(
+    async (id: string, keyword: string) => {
+      const saved = await runSaving(
+        () => engine.removeKeyword(id, keyword),
+        "Couldn't save the keyword. Nothing was changed.",
+      );
+      if (saved) {
+        await refreshDigest(id);
+      }
+    },
+    [runSaving, refreshDigest],
+  );
+
+  // Remove a digest from SuperDigest (a reversible soft delete). Closes the panels
+  // that were showing it, reloads the digests and themes it left, and offers an
+  // Undo that puts it straight back.
+  const onRemoveDigest = useCallback(
+    async (id: string) => {
+      const saved = await runSaving(
+        () => engine.hideDigest(id),
+        "Couldn't remove the digest. Nothing was changed.",
+      );
+      if (!saved) {
+        return;
+      }
+      setActions(null);
+      setDetail(current => (current && current.id === id ? null : current));
+      await loadDigests();
+      await loadThemes();
+      setUndo({
+        text: 'Removed from SuperDigest.',
+        onUndo: async () => {
+          setUndo(null);
+          const back = await runSaving(
+            () => engine.unhideDigest(id),
+            "Couldn't restore the digest. Nothing was changed.",
+          );
+          if (back) {
+            await loadDigests();
+            await loadThemes();
+          }
+        },
+      });
+    },
+    [runSaving, loadDigests, loadThemes],
+  );
+
   // A keystroke updates the box at once but defers the search, so holding a key
   // or typing fast does not refresh the e-ink screen on every character.
   const onSearch = useCallback(
@@ -636,6 +732,19 @@ export default function HomeScreen(): React.JSX.Element {
           <Text style={styles.noticeDismiss}>Dismiss</Text>
         </Pressable>
       ) : null}
+      {undo !== null ? (
+        <View style={styles.notice} testID="superdigest-undo">
+          <Text style={styles.noticeText} numberOfLines={2}>
+            {undo.text}
+          </Text>
+          <Pressable
+            testID="superdigest-undo-action"
+            onPress={undo.onUndo}
+            hitSlop={SPACE.md}>
+            <Text style={styles.noticeDismiss}>Undo</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <View style={styles.body}>
         <View style={styles.tabColumn}>
@@ -720,7 +829,7 @@ export default function HomeScreen(): React.JSX.Element {
               onToggleColumns={() => setColumns(c => (c === 2 ? 1 : 2))}
               onSearch={onSearch}
               onOpen={setDetail}
-              onLongPress={setPicker}
+              onLongPress={setActions}
               onBack={() => onSelectTab(THEMES)}
               themes={themes}
               onRenameTheme={onRenameTheme}
@@ -782,14 +891,17 @@ export default function HomeScreen(): React.JSX.Element {
           />
         </View>
       ) : null}
-      {picker ? (
-        <ThemePickerPanel
-          digest={picker}
+      {actions ? (
+        <DigestActionsPanel
+          digest={actions}
           customThemes={customThemes}
-          onAdd={onAddToCustomTheme}
-          onRemove={onRemoveFromCustomTheme}
-          onCreateWith={onCreateCustomThemeWith}
-          onClose={() => setPicker(null)}
+          onAddKeyword={keyword => onAddKeyword(actions.id, keyword)}
+          onRemoveKeyword={keyword => onRemoveKeyword(actions.id, keyword)}
+          onAddToTheme={onAddToCustomTheme}
+          onRemoveFromTheme={onRemoveFromCustomTheme}
+          onCreateThemeWith={onCreateCustomThemeWith}
+          onRemove={() => onRemoveDigest(actions.id)}
+          onClose={() => setActions(null)}
         />
       ) : null}
       {help ? <HelpOverlay onClose={closeHelp} /> : null}
@@ -1429,54 +1541,6 @@ function FlashcardsPanel({
   );
 }
 
-// The quick theme picker from a long press on a digest card: a small panel over a
-// dimmed backdrop with the theme chips for that one idea, so it can be filed into a
-// theme without opening its full detail. Tapping the backdrop or Done closes it.
-function ThemePickerPanel({
-  digest,
-  customThemes,
-  onAdd,
-  onRemove,
-  onCreateWith,
-  onClose,
-}: {
-  digest: Digest;
-  customThemes: Theme[];
-  onAdd: (themeId: string, digestId: string) => void;
-  onRemove: (themeId: string, digestId: string) => void;
-  onCreateWith: (name: string, digestId: string) => void;
-  onClose: () => void;
-}): React.JSX.Element {
-  return (
-    <View style={styles.pickerBackdrop}>
-      <Pressable
-        testID="superdigest-picker-backdrop"
-        style={StyleSheet.absoluteFill}
-        onPress={onClose}
-      />
-      <View style={styles.picker} testID="superdigest-picker">
-        <Text style={styles.pickerTitle} numberOfLines={2}>
-          {digest.text}
-        </Text>
-        <ThemeChips
-          prefix="superdigest-picker"
-          customThemes={customThemes}
-          digestId={digest.id}
-          onAdd={onAdd}
-          onRemove={onRemove}
-          onCreateWith={onCreateWith}
-        />
-        <Pressable
-          testID="superdigest-picker-done"
-          style={styles.pickerDone}
-          onPress={onClose}>
-          <Text style={styles.themeAction}>Done</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
 function Message({text}: {text: string}): React.JSX.Element {
   return (
     <View style={styles.empty}>
@@ -1771,32 +1835,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: SPACE.lg,
   },
-  // The long-press theme picker: a dimmed full-screen backdrop with a card of
-  // theme chips centred over it.
-  pickerBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.fill,
-    padding: SPACE.lg,
-  },
-  picker: {
-    width: '100%',
-    maxWidth: 520,
-    backgroundColor: COLORS.paper,
-    borderWidth: 1,
-    borderColor: COLORS.edge,
-    borderRadius: RADIUS,
-    padding: SPACE.lg,
-  },
-  pickerTitle: {
-    fontSize: 17,
-    color: COLORS.ink,
-    lineHeight: 24,
-    marginBottom: SPACE.md,
-  },
-  pickerDone: {alignSelf: 'flex-end', paddingTop: SPACE.sm},
   empty: {alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
   emptyTitle: {fontSize: 20, fontWeight: '600', color: COLORS.ink},
   emptyHint: {

@@ -152,6 +152,7 @@ internal object EngineMarshal {
             putDouble("createdAt", digest.createdAt.toDouble())
             putDouble("modifiedAt", digest.modifiedAt.toDouble())
             putBoolean("hasHandwriting", digest.hasHandwriting)
+            putArray("keywords", strings(digest.keywords))
         }
 
     private fun provenance(provenance: Provenance): WritableMap =

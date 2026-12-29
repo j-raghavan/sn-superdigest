@@ -19,6 +19,10 @@ const mockRenameCustomTheme = jest.fn();
 const mockDeleteCustomTheme = jest.fn();
 const mockAddToCustomTheme = jest.fn();
 const mockRemoveFromCustomTheme = jest.fn();
+const mockHideDigest = jest.fn();
+const mockUnhideDigest = jest.fn();
+const mockAddKeyword = jest.fn();
+const mockRemoveKeyword = jest.fn();
 const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
 const mockHelpSeen = jest.fn();
@@ -68,6 +72,11 @@ jest.mock('../src/native/engine', () => ({
       mockAddToCustomTheme(id, digestId),
     removeFromCustomTheme: (id: string, digestId: string) =>
       mockRemoveFromCustomTheme(id, digestId),
+    hideDigest: (id: string) => mockHideDigest(id),
+    unhideDigest: (id: string) => mockUnhideDigest(id),
+    addKeyword: (id: string, keyword: string) => mockAddKeyword(id, keyword),
+    removeKeyword: (id: string, keyword: string) =>
+      mockRemoveKeyword(id, keyword),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
     exportResearch: () => mockExportResearch(),
     helpSeen: (dir: string | null) => mockHelpSeen(dir),
@@ -106,6 +115,10 @@ beforeEach(() => {
   mockDeleteCustomTheme.mockReset().mockResolvedValue(undefined);
   mockAddToCustomTheme.mockReset().mockResolvedValue(undefined);
   mockRemoveFromCustomTheme.mockReset().mockResolvedValue(undefined);
+  mockHideDigest.mockReset().mockResolvedValue(undefined);
+  mockUnhideDigest.mockReset().mockResolvedValue(undefined);
+  mockAddKeyword.mockReset().mockResolvedValue(undefined);
+  mockRemoveKeyword.mockReset().mockResolvedValue(undefined);
   mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
   mockExportResearch
     .mockReset()
@@ -1679,7 +1692,7 @@ test('a double tap on save creates the saved search only once', async () => {
   });
 });
 
-test('a long press on a card opens the theme picker and files the idea in', async () => {
+test('a long press on a card opens the actions panel and files the idea in', async () => {
   mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
   mockThemes.mockResolvedValue([
     themeFixture({
@@ -1693,25 +1706,25 @@ test('a long press on a card opens the theme picker and files the idea in', asyn
   ]);
 
   const renderer = await render();
-  // Long-press the browse card to open the quick picker.
+  // Long-press the browse card to open the actions panel.
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onLongPress();
   });
   expect(
-    renderer.root.findAllByProps({testID: 'superdigest-picker'}),
+    renderer.root.findAllByProps({testID: 'superdigest-actions'}),
   ).not.toHaveLength(0);
 
-  await tap(renderer, 'superdigest-picker-theme-custom-1');
+  await tap(renderer, 'superdigest-actions-theme-custom-1');
   expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-1', '1');
 
-  // Done closes the picker.
-  await tap(renderer, 'superdigest-picker-done');
+  // Done closes the panel.
+  await tap(renderer, 'superdigest-actions-done');
   expect(
-    renderer.root.findAllByProps({testID: 'superdigest-picker'}),
+    renderer.root.findAllByProps({testID: 'superdigest-actions'}),
   ).toHaveLength(0);
 });
 
-test('tapping the picker backdrop closes it without a change', async () => {
+test('tapping the actions backdrop closes it without a change', async () => {
   mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
   mockThemes.mockResolvedValue([
     themeFixture({
@@ -1728,11 +1741,107 @@ test('tapping the picker backdrop closes it without a change', async () => {
   await act(async () => {
     renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onLongPress();
   });
-  await tap(renderer, 'superdigest-picker-backdrop');
+  await tap(renderer, 'superdigest-actions-backdrop');
   expect(
-    renderer.root.findAllByProps({testID: 'superdigest-picker'}),
+    renderer.root.findAllByProps({testID: 'superdigest-actions'}),
   ).toHaveLength(0);
   expect(mockAddToCustomTheme).not.toHaveBeenCalled();
+});
+
+async function openActions(
+  renderer: ReactTestRenderer.ReactTestRenderer,
+  id: string,
+) {
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: `superdigest-card-${id}`})
+      .props.onLongPress();
+  });
+}
+
+test('adding a keyword from the actions panel saves it', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([]);
+  const renderer = await render();
+  await openActions(renderer, '1');
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-actions-keyword-input'})
+      .props.onChangeText('focus');
+  });
+  await tap(renderer, 'superdigest-actions-keyword-add');
+
+  expect(mockAddKeyword).toHaveBeenCalledWith('1', 'focus');
+});
+
+test('removing a keyword from the actions panel saves the removal', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work', keywords: ['focus']}),
+  ]);
+  mockThemes.mockResolvedValue([]);
+  const renderer = await render();
+  await openActions(renderer, '1');
+
+  await tap(renderer, 'superdigest-actions-keyword-focus');
+
+  expect(mockRemoveKeyword).toHaveBeenCalledWith('1', 'focus');
+});
+
+test('a failed keyword save shows a notice', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work'})]);
+  mockThemes.mockResolvedValue([]);
+  mockAddKeyword.mockReset().mockRejectedValue(new Error('no'));
+  const renderer = await render();
+  await openActions(renderer, '1');
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-actions-keyword-input'})
+      .props.onChangeText('focus');
+  });
+  await tap(renderer, 'superdigest-actions-keyword-add');
+
+  expect(textOf(renderer.toJSON())).toContain("Couldn't save the keyword");
+});
+
+test('removing a digest offers an undo that restores it', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([]);
+  const renderer = await render();
+  await openActions(renderer, '1');
+
+  await tap(renderer, 'superdigest-actions-remove');
+
+  expect(mockHideDigest).toHaveBeenCalledWith('1');
+  // The panel closes and an Undo banner appears.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-actions'}),
+  ).toHaveLength(0);
+  expect(textOf(renderer.toJSON())).toContain('Removed from SuperDigest');
+
+  await tap(renderer, 'superdigest-undo-action');
+
+  expect(mockUnhideDigest).toHaveBeenCalledWith('1');
+  // The banner clears once undone.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-undo'}),
+  ).toHaveLength(0);
+});
+
+test('a failed removal shows a notice and offers no undo', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work'})]);
+  mockThemes.mockResolvedValue([]);
+  mockHideDigest.mockReset().mockRejectedValue(new Error('no'));
+  const renderer = await render();
+  await openActions(renderer, '1');
+
+  await tap(renderer, 'superdigest-actions-remove');
+
+  expect(textOf(renderer.toJSON())).toContain("Couldn't remove the digest");
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-undo'}),
+  ).toHaveLength(0);
 });
 
 test('a saved-search chip shows on a matching digest and excluding it removes the match', async () => {
@@ -1840,7 +1949,7 @@ test('a custom theme with no name shows a chip labelled "Theme"', async () => {
   // A nameless theme still renders its chip, falling back to the "Theme" label.
   expect(
     renderer.root.findAllByProps({
-      testID: 'superdigest-picker-theme-custom-1',
+      testID: 'superdigest-actions-theme-custom-1',
     }),
   ).not.toHaveLength(0);
   expect(textOf(renderer.toJSON())).toContain('Theme');
