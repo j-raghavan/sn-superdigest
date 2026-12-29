@@ -379,20 +379,25 @@ export default function HomeScreen(): React.JSX.Element {
     setSelected(THEMES);
   }, []);
 
+  // Membership edits come from a digest's detail, which sits over a theme page.
+  // Reload through loadThemes so it re-anchors the open theme by its signature:
+  // changing membership can reorder the themes or empty an automatic one, and a
+  // plain setThemes would leave the position-based selection pointing at a
+  // different theme once the detail closes.
   const onAddToCustomTheme = useCallback(
     async (id: string, digestId: string) => {
       await engine.addToCustomTheme(id, digestId);
-      setThemes(await engine.themes());
+      await loadThemes();
     },
-    [],
+    [loadThemes],
   );
 
   const onRemoveFromCustomTheme = useCallback(
     async (id: string, digestId: string) => {
       await engine.removeFromCustomTheme(id, digestId);
-      setThemes(await engine.themes());
+      await loadThemes();
     },
-    [],
+    [loadThemes],
   );
 
   // Create a theme and drop this idea straight into it, without leaving the
@@ -401,9 +406,9 @@ export default function HomeScreen(): React.JSX.Element {
     async (name: string, digestId: string) => {
       const id = await engine.createCustomTheme(name);
       await engine.addToCustomTheme(id, digestId);
-      setThemes(await engine.themes());
+      await loadThemes();
     },
-    [],
+    [loadThemes],
   );
 
   // A keystroke updates the box at once but defers the search, so holding a key
@@ -793,8 +798,12 @@ function Page({
     ? theme.members.length
     : digests.length;
   const summary = !searching && theme ? theme.summary : '';
+  // Merge only folds automatic themes together; a custom theme is not a cluster
+  // the engine can merge into, so it is never offered as a destination.
   const otherThemes = theme
-    ? themes.filter(other => other.signature !== theme.signature)
+    ? themes.filter(
+        other => other.signature !== theme.signature && !other.custom,
+      )
     : [];
 
   const [editing, setEditing] = useState(false);

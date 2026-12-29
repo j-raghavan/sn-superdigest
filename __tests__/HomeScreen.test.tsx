@@ -1412,3 +1412,139 @@ test('a digest detail can create a new theme with the idea already in it', async
   expect(mockCreateCustomTheme).toHaveBeenCalledWith('Reading');
   expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-1', '1');
 });
+
+test('the merge picker offers only automatic themes, never a custom one', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({}), // automatic: sig-focus
+    themeFixture({label: 'Garden', signature: 'sig-garden'}), // automatic
+    themeFixture({label: 'Reading', signature: 'custom-1', custom: true}),
+  ]);
+
+  const renderer = await render();
+  await openTheme(renderer); // opens the automatic sig-focus theme
+
+  await tap(renderer, 'superdigest-theme-merge');
+  // The other automatic theme is a destination; the custom theme is not.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-merge-sig-garden'}),
+  ).not.toHaveLength(0);
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-merge-custom-1'}),
+  ).toHaveLength(0);
+});
+
+test('an automatic theme beside only a custom theme offers no merge target', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({}), // automatic
+    themeFixture({label: 'Reading', signature: 'custom-1', custom: true}),
+  ]);
+
+  const renderer = await render();
+  await openTheme(renderer);
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-merge'}),
+  ).toHaveLength(0);
+});
+
+test('a membership edit keeps the user on the theme open behind the detail when the order changes', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: 'm1', text: 'alpha one'}),
+    makeDigest({id: 'm2', text: 'beta two'}),
+    makeDigest({id: 'm3', text: 'beta three'}),
+  ]);
+  mockRelated.mockResolvedValue([]);
+  const beta2 = themeFixture({
+    label: 'Beta',
+    signature: 'custom-b',
+    custom: true,
+    members: [
+      makeDigest({id: 'm2', text: 'beta two'}),
+      makeDigest({id: 'm3', text: 'beta three'}),
+    ],
+  });
+  const alpha1 = themeFixture({
+    label: 'Alpha',
+    signature: 'custom-a',
+    custom: true,
+    members: [makeDigest({id: 'm1', text: 'alpha one'})],
+  });
+  // After the edit the sizes swap, so the themes reorder: Beta is no longer first.
+  const alpha2 = themeFixture({
+    label: 'Alpha',
+    signature: 'custom-a',
+    custom: true,
+    members: [
+      makeDigest({id: 'm1', text: 'alpha one'}),
+      makeDigest({id: 'm2', text: 'beta two'}),
+    ],
+  });
+  const beta1 = themeFixture({
+    label: 'Beta',
+    signature: 'custom-b',
+    custom: true,
+    members: [makeDigest({id: 'm3', text: 'beta three'})],
+  });
+  mockThemes
+    .mockResolvedValueOnce([beta2, alpha1]) // mount: Beta first (bigger)
+    .mockResolvedValue([alpha2, beta1]); // after the move: Alpha first
+
+  const renderer = await render();
+  await openTheme(renderer, 0); // Beta, at theme-0
+
+  // Open a Beta member and move it into Alpha.
+  await tap(renderer, 'superdigest-card-m2');
+  await tap(renderer, 'superdigest-detail-theme-custom-a');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-a', 'm2');
+
+  // Closing the detail still shows Beta (re-found by signature), not Alpha, even
+  // though Beta is now at theme-1.
+  await tap(renderer, 'superdigest-detail-back');
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('Beta');
+  expect(content).toContain('beta three');
+  expect(content).not.toContain('alpha one');
+});
+
+test('moving the last member out of an automatic theme falls back to the index, not a wrong theme', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: 'm1', text: 'focus member'})]);
+  mockRelated.mockResolvedValue([]);
+  const focus = themeFixture({
+    label: 'Focus',
+    signature: 'sig-focus',
+    members: [makeDigest({id: 'm1', text: 'focus member'})],
+  });
+  const emptyReading = themeFixture({
+    label: 'Reading',
+    signature: 'custom-1',
+    custom: true,
+    members: [],
+  });
+  const filledReading = themeFixture({
+    label: 'Reading',
+    signature: 'custom-1',
+    custom: true,
+    members: [makeDigest({id: 'm1', text: 'focus member'})],
+  });
+  mockThemes
+    // Mount: the custom theme sorts first, so Focus is at theme-1.
+    .mockResolvedValueOnce([emptyReading, focus])
+    // After the move the now-empty automatic Focus is gone.
+    .mockResolvedValue([filledReading]);
+
+  const renderer = await render();
+  await openTheme(renderer, 1); // the automatic Focus theme
+
+  // File its only member into the custom theme, emptying Focus.
+  await tap(renderer, 'superdigest-card-m1');
+  await tap(renderer, 'superdigest-detail-theme-custom-1');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-1', 'm1');
+
+  // Focus is gone, so closing the detail lands on the Themes index, not a stale
+  // theme-1 that would now point elsewhere.
+  await tap(renderer, 'superdigest-detail-back');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-filter'}),
+  ).not.toHaveLength(0);
+});

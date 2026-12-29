@@ -7,6 +7,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import com.superdigest.engine.AtomicWrite
 import com.superdigest.engine.BackupFormatException
 import com.superdigest.engine.DigestEngine
 import com.superdigest.engine.ProgressListener
@@ -182,9 +183,27 @@ class SuperDigestEngineModule(
         }
     }
 
-    /** Writes the custom themes to the plugin's private storage, so they survive a restart. */
-    private fun persistCustomThemes() {
-        File(reactApplicationContext.filesDir, CUSTOM_FILE).writeText(engine.customThemes.toJson())
+    /**
+     * Writes the custom themes to the plugin's private storage so they survive a
+     * restart, atomically (a temp file renamed over the target) so an interrupted
+     * write never truncates the live file and wipes the collection. Returns whether
+     * the save reached disk: unlike the best-effort cluster and ambiguous-id saves,
+     * a custom-theme edit is the user's own data, so the caller rejects the bridge
+     * call on a false rather than losing the edit silently.
+     */
+    private fun persistCustomThemes(): Boolean =
+        AtomicWrite.write(File(reactApplicationContext.filesDir, CUSTOM_FILE), engine.customThemes.toJson())
+
+    /** Resolves [promise] with [value] when the custom themes saved, else rejects it. */
+    private fun resolveIfSaved(
+        promise: Promise,
+        value: Any?,
+    ) {
+        if (persistCustomThemes()) {
+            promise.resolve(value)
+        } else {
+            promise.reject("E_PERSIST_CUSTOM_THEMES", "Could not save the custom themes")
+        }
     }
 
     override fun getName(): String = NAME
@@ -363,8 +382,7 @@ class SuperDigestEngineModule(
         promise: Promise,
     ) {
         val id = engine.createCustomTheme(name)
-        persistCustomThemes()
-        promise.resolve(id)
+        resolveIfSaved(promise, id)
     }
 
     /** Renames the custom theme [id], persists it, and resolves. */
@@ -375,8 +393,7 @@ class SuperDigestEngineModule(
         promise: Promise,
     ) {
         engine.renameCustomTheme(id, name)
-        persistCustomThemes()
-        promise.resolve(null)
+        resolveIfSaved(promise, null)
     }
 
     /** Deletes the custom theme [id], persists it, and resolves. */
@@ -386,8 +403,7 @@ class SuperDigestEngineModule(
         promise: Promise,
     ) {
         engine.deleteCustomTheme(id)
-        persistCustomThemes()
-        promise.resolve(null)
+        resolveIfSaved(promise, null)
     }
 
     /** Adds digest [digestId] to custom theme [id], persists it, and resolves. */
@@ -398,8 +414,7 @@ class SuperDigestEngineModule(
         promise: Promise,
     ) {
         engine.addToCustomTheme(id, digestId)
-        persistCustomThemes()
-        promise.resolve(null)
+        resolveIfSaved(promise, null)
     }
 
     /** Removes digest [digestId] from custom theme [id], persists it, and resolves. */
@@ -410,8 +425,7 @@ class SuperDigestEngineModule(
         promise: Promise,
     ) {
         engine.removeFromCustomTheme(id, digestId)
-        persistCustomThemes()
-        promise.resolve(null)
+        resolveIfSaved(promise, null)
     }
 
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
