@@ -196,6 +196,24 @@ test('offers the custom themes, marks the one it is in, and toggles membership',
   expect(onRemoveFromCustomTheme).toHaveBeenCalledWith('custom-a', '1');
 });
 
+test('drops a saved-search theme that arrives without an excludedIds array, without crashing', async () => {
+  const digest = makeDigest({id: '1', text: 'deep work'});
+  // The exact shape a native/JS bridge key mismatch once produced: a saved-search
+  // theme (it has a query) whose excludedIds field is missing. It must be dropped
+  // for a non-matching digest, not hard-crash the detail.
+  const broken = customTheme({
+    label: 'Saved',
+    signature: 'custom-s',
+    query: 'deep',
+    excludedIds: undefined,
+  });
+  const renderer = await render({digest, customThemes: [broken]});
+
+  const content = textOf(renderer.toJSON());
+  expect(content).not.toContain('Saved');
+  expect(content).toContain('+ New theme');
+});
+
 test('creates a new theme with the idea in it, ignoring a blank name', async () => {
   const digest = makeDigest({id: '1', text: 'deep work'});
   const onCreateCustomThemeWith = jest.fn();

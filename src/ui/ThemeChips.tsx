@@ -29,8 +29,11 @@ export default function ThemeChips({
   const [draft, setDraft] = useState('');
   const isIn = (theme: Theme): boolean =>
     theme.members.some(member => member.id === digestId);
+  // excludedIds is empty for every non-saved-search theme; guard against a theme
+  // that reaches us without the field at all, so a bad shape can never hard-crash
+  // the detail the way a native/JS key mismatch once did.
   const isExcluded = (theme: Theme): boolean =>
-    theme.excludedIds.includes(digestId);
+    (theme.excludedIds ?? []).includes(digestId);
   // Manual themes are always offered; a saved-search theme only when this digest
   // is one of its matches or one it has excluded (so the exclusion can be undone).
   const chips = customThemes.filter(
