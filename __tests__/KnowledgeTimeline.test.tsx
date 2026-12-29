@@ -24,6 +24,7 @@ function theme(label: string, times: number[]): Theme {
     pinned: false,
     merged: false,
     custom: false,
+    query: '',
   };
 }
 

@@ -339,49 +339,25 @@ class DigestEngine {
      * [MapLayout.MAX_NODES].
      */
     fun themeViews(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<ThemeView> {
-        // A digest the user put in a custom theme leaves its automatic cluster; an
-        // automatic cluster emptied by that drops out. Filtering keeps the cluster's
-        // keywords, so its signature (and any rename/pin/merge keyed to it) holds.
-        val claimed = customThemes.claimedIds(digests)
+        // Automatic themes, left exactly as clustered. Custom themes are additive, so
+        // a digest keeps its automatic home and also shows in any custom theme it is
+        // in; no automatic cluster empties as a side effect.
         val grouped = LinkedHashMap<String, MutableList<Cluster>>()
         clusters(edgeThreshold).forEach { cluster ->
-            val remaining =
-                if (claimed.isEmpty()) cluster else cluster.copy(members = cluster.members.filter { it.id !in claimed })
-            if (remaining.members.isNotEmpty()) {
-                grouped.getOrPut(themeChoices.rootOf(signatureOf(remaining))) { mutableListOf() }.add(remaining)
-            }
+            grouped.getOrPut(themeChoices.rootOf(signatureOf(cluster))) { mutableListOf() }.add(cluster)
         }
         val autoViews =
             grouped.map { (identity, parts) ->
                 val theme = if (parts.size == 1) parts.first() else combineThemes(parts)
                 val named = themeChoices.nameOf(identity)
                 val labelled = if (named != null) theme.copy(label = named) else theme
-                ThemeView(labelled, identity, themeChoices.isPinned(identity), merged = parts.size > 1, custom = false)
+                ThemeView(labelled, identity, themeChoices.isPinned(identity), merged = parts.size > 1, custom = false, query = "")
             }
-        // The user's own themes, each its own theme. Members are resolved by id, so
-        // one that no longer matches a digest (deleted, or ambiguous and re-suffixed)
-        // is simply left out rather than misattributed, and the theme stays even when
-        // empty until the user deletes it.
+        // The user's own themes, each appended as its own theme.
         val byId = digests.associateBy { it.id }
-        val customViews =
-            customThemes.all().map { theme ->
-                val members = theme.memberIds.mapNotNull { byId[it] }
-                ThemeView(
-                    cluster =
-                        Cluster(
-                            label = theme.name,
-                            keywords = emptyList(),
-                            summary = members.firstOrNull()?.text.orEmpty(),
-                            members = members,
-                        ),
-                    signature = theme.id,
-                    pinned = false,
-                    merged = false,
-                    custom = true,
-                )
-            }
-        // Custom themes first (the user put them there on purpose), then pinned
-        // automatic themes, then by size.
+        val customViews = customThemes.all().map { customThemeView(it, byId) }
+        // Custom themes first (the user made them on purpose), then pinned automatic
+        // themes, then by size.
         return (customViews + autoViews)
             .sortedWith(
                 compareByDescending<ThemeView> { it.custom }
@@ -390,8 +366,51 @@ class DigestEngine {
             )
     }
 
-    /** Create a custom theme named [name]; returns its new stable id. */
-    fun createCustomTheme(name: String): String = customThemes.create(name)
+    private fun customThemeView(
+        theme: CustomTheme,
+        byId: Map<String, Digest>,
+    ): ThemeView {
+        // A manual theme resolves its member ids against the current digests, so one
+        // that no longer matches (deleted, or ambiguous and re-suffixed) is left out
+        // rather than misattributed. A saved-search theme matches live against the
+        // index, minus the ids the user excluded as false positives.
+        val members =
+            when (theme.kind) {
+                CustomThemeKind.MANUAL -> theme.memberIds.mapNotNull { byId[it] }
+                CustomThemeKind.SEARCH -> searchMembers(theme.query, theme.excludedIds.toHashSet())
+            }
+        return ThemeView(
+            cluster =
+                Cluster(
+                    label = theme.name,
+                    keywords = emptyList(),
+                    summary = members.firstOrNull()?.text.orEmpty(),
+                    members = members,
+                ),
+            signature = theme.id,
+            pinned = false,
+            merged = false,
+            custom = true,
+            query = if (theme.kind == CustomThemeKind.SEARCH) theme.query else "",
+        )
+    }
+
+    private fun searchMembers(
+        query: String,
+        excluded: Set<String>,
+    ): List<Digest> {
+        if (query.isBlank() || digests.isEmpty()) return emptyList()
+        return search(query, digests.size).mapNotNull { if (it.digest.id in excluded) null else it.digest }
+    }
+
+    /** Create a manual custom theme named [name]; returns its new stable id. */
+    fun createCustomTheme(name: String): String = customThemes.createManual(name)
+
+    /** Create a saved-search theme named [name] for [query]; returns its new stable id. */
+    fun createSearchTheme(
+        name: String,
+        query: String,
+    ): String = customThemes.createSearch(name, query)
 
     /** Rename the custom theme [id] (blank name allowed; the UI prevents it). */
     fun renameCustomTheme(
@@ -399,16 +418,16 @@ class DigestEngine {
         name: String,
     ) = customThemes.rename(id, name)
 
-    /** Delete the custom theme [id]; its members fall back to their automatic clusters. */
+    /** Delete the custom theme [id]. */
     fun deleteCustomTheme(id: String) = customThemes.delete(id)
 
-    /** Add digest [digestId] to custom theme [id], removing it from any other custom theme. */
+    /** Add digest [digestId] to the manual theme [id] (ignored for a saved-search theme). */
     fun addToCustomTheme(
         id: String,
         digestId: String,
     ) = customThemes.add(id, digestId)
 
-    /** Remove digest [digestId] from custom theme [id]; it returns to its automatic cluster. */
+    /** Remove digest [digestId] from theme [id]: a manual member, or a saved-search exclusion. */
     fun removeFromCustomTheme(
         id: String,
         digestId: String,

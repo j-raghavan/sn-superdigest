@@ -130,7 +130,9 @@ export default function ThemesList({
                   {item.theme.label || 'Theme'}
                 </Text>
                 {item.theme.custom ? (
-                  <Text style={styles.custom}>Custom</Text>
+                  <Text style={styles.custom}>
+                    {item.theme.query !== '' ? 'Saved search' : 'Custom'}
+                  </Text>
                 ) : null}
                 {item.theme.pinned ? (
                   <Text style={styles.pinned}>Pinned</Text>

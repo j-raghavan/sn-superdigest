@@ -88,6 +88,7 @@ internal object EngineMarshal {
                         putBoolean("pinned", view.pinned)
                         putBoolean("merged", view.merged)
                         putBoolean("custom", view.custom)
+                        putString("query", view.query)
                     },
                 )
             }

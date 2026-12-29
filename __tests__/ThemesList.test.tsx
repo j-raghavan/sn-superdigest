@@ -11,6 +11,7 @@ function theme(overrides: Partial<Theme>): Theme {
     pinned: false,
     merged: false,
     custom: false,
+    query: '',
     keywords: ['focus'],
     summary: 'deep work is valuable',
     members: [makeDigest({id: '1'})],
@@ -165,4 +166,19 @@ test('creates a theme from the name field, and cancel abandons it', () => {
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-theme-new-name'}),
   ).toHaveLength(0);
+});
+
+test('a saved-search theme is marked "Saved search", a manual one "Custom"', async () => {
+  const renderer = render([
+    theme({label: 'My theme', signature: 'custom-1', custom: true, query: ''}),
+    theme({
+      label: 'Gardens',
+      signature: 'custom-s',
+      custom: true,
+      query: 'gardening',
+    }),
+  ]);
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('Custom');
+  expect(content).toContain('Saved search');
 });

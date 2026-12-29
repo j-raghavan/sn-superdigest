@@ -12,17 +12,20 @@ import {COLORS, SPACE} from './theme';
 function DigestCard({
   digest,
   onOpen,
+  onLongPress,
   terms,
 }: {
   digest: Digest;
   onOpen: (digest: Digest) => void;
+  onLongPress?: (digest: Digest) => void;
   terms: string[];
 }): React.JSX.Element {
   return (
     <Pressable
       testID={`superdigest-card-${digest.id}`}
       style={styles.card}
-      onPress={() => onOpen(digest)}>
+      onPress={() => onOpen(digest)}
+      onLongPress={onLongPress ? () => onLongPress(digest) : undefined}>
       <Text style={styles.text} numberOfLines={5}>
         {terms.length === 0
           ? digest.text

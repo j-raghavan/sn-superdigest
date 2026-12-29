@@ -147,6 +147,7 @@ function customTheme(overrides: Partial<Theme>): Theme {
     pinned: false,
     merged: false,
     custom: true,
+    query: '',
     keywords: [],
     summary: '',
     members: [],

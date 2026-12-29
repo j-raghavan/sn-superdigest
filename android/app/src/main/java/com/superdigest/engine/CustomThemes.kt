@@ -13,44 +13,63 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.util.UUID
 
+/** How a custom theme decides its members: a hand-picked list, or a saved query. */
+enum class CustomThemeKind { MANUAL, SEARCH }
+
 /**
- * A theme the user created and fills themselves: a stable generated id, a name,
- * and the digests they assigned to it, in the order added. It stands alongside the
- * automatic themes; [DigestEngine.themeViews] overlays it on the clustered result,
- * pulling each assigned digest out of its automatic cluster.
+ * A theme the user created. A [MANUAL][CustomThemeKind.MANUAL] theme holds the
+ * digests they assigned, in the order added. A [SEARCH][CustomThemeKind.SEARCH]
+ * theme holds a [query] whose live matches are its members, minus the
+ * [excludedIds] the user dropped as false positives. [DigestEngine.themeViews]
+ * resolves the members and overlays the theme on the clustered result, additively:
+ * a digest keeps its automatic home and also appears here.
  */
 data class CustomTheme(
     val id: String,
     val name: String,
+    val kind: CustomThemeKind,
     val memberIds: List<String>,
+    val query: String,
+    val excludedIds: List<String>,
 )
 
 /**
- * The user's custom themes. Membership keys on the digest id, so it rides on the
- * stable, collision-free id from #38: a member id that matches no current digest
- * (deleted, or ambiguous and re-suffixed) resolves to nothing and that digest keeps
- * its automatic home, the same "unresolved rather than misattributed" rule the link
- * decisions follow. A digest belongs to at most one custom theme: adding it to one
- * removes it from any other. Pure Kotlin; serializes to JSON so the device persists
- * it alongside the other decision stores, and loads it back the same way.
+ * The user's custom themes. Everything keys on the stable, collision-free digest id
+ * from #38, so a manual member that no longer resolves, or a saved-search exclusion,
+ * can never land on the wrong annotation. A digest may belong to any number of
+ * manual themes (membership is a tag, not a move). Pure Kotlin; serializes to JSON
+ * so the device persists it alongside the other decision stores and loads it back
+ * the same way.
  *
  * A small method per operation and its lookups, so its function count is by design.
  */
 @Suppress("TooManyFunctions")
 class CustomThemes {
-    // id -> (name, member ids), both the themes and each theme's members kept in
-    // insertion order so the UI shows them as the user built them.
+    // id -> theme, in creation order so the UI shows them as the user built them.
     private val themes = LinkedHashMap<String, MutableTheme>()
 
     private class MutableTheme(
         var name: String,
+        val kind: CustomThemeKind,
         val memberIds: LinkedHashSet<String>,
+        var query: String,
+        val excludedIds: LinkedHashSet<String>,
     )
 
-    /** Create a theme named [name] and return its new stable id. */
-    fun create(name: String): String {
-        val id = "custom-${UUID.randomUUID()}"
-        themes[id] = MutableTheme(name.trim(), LinkedHashSet())
+    /** Create a manual theme named [name] and return its new stable id. */
+    fun createManual(name: String): String {
+        val id = newId()
+        themes[id] = MutableTheme(name.trim(), CustomThemeKind.MANUAL, LinkedHashSet(), "", LinkedHashSet())
+        return id
+    }
+
+    /** Create a saved-search theme named [name] for [query] and return its new stable id. */
+    fun createSearch(
+        name: String,
+        query: String,
+    ): String {
+        val id = newId()
+        themes[id] = MutableTheme(name.trim(), CustomThemeKind.SEARCH, LinkedHashSet(), query.trim(), LinkedHashSet())
         return id
     }
 
@@ -62,37 +81,43 @@ class CustomThemes {
         themes[id]?.let { it.name = name.trim() }
     }
 
-    /** Delete the theme [id], if it exists; its members fall back to their automatic clusters. */
+    /** Delete the theme [id], if it exists. */
     fun delete(id: String) {
         themes.remove(id)
     }
 
-    /** Assign [digestId] to theme [id], removing it from any other custom theme first. */
+    /**
+     * Add [digestId] to a manual theme. A saved-search theme is query-defined, so a
+     * hand add to one is ignored.
+     */
     fun add(
         id: String,
         digestId: String,
     ) {
         val theme = themes[id] ?: return
-        themes.values.forEach { if (it !== theme) it.memberIds.remove(digestId) }
-        theme.memberIds.add(digestId)
+        if (theme.kind == CustomThemeKind.MANUAL) theme.memberIds.add(digestId)
     }
 
-    /** Remove [digestId] from theme [id]; the digest falls back to its automatic cluster. */
+    /**
+     * Remove [digestId] from the theme [id]: drop a manual member, or exclude a
+     * saved-search match so it stays out of the theme's live results.
+     */
     fun remove(
         id: String,
         digestId: String,
     ) {
-        themes[id]?.let { it.memberIds.remove(digestId) }
+        val theme = themes[id] ?: return
+        when (theme.kind) {
+            CustomThemeKind.MANUAL -> theme.memberIds.remove(digestId)
+            CustomThemeKind.SEARCH -> theme.excludedIds.add(digestId)
+        }
     }
 
     /** Every custom theme, in creation order. */
-    fun all(): List<CustomTheme> = themes.map { (id, theme) -> CustomTheme(id, theme.name, theme.memberIds.toList()) }
-
-    /** The ids assigned to any custom theme that match a digest in [current]. */
-    fun claimedIds(current: Collection<Digest>): Set<String> {
-        val present = current.mapTo(HashSet()) { it.id }
-        return themes.values.flatMap { it.memberIds }.filterTo(HashSet()) { it in present }
-    }
+    fun all(): List<CustomTheme> =
+        themes.map { (id, theme) ->
+            CustomTheme(id, theme.name, theme.kind, theme.memberIds.toList(), theme.query, theme.excludedIds.toList())
+        }
 
     fun toJson(): String {
         val array =
@@ -101,7 +126,10 @@ class CustomThemes {
                     addJsonObject {
                         put("id", id)
                         put("name", theme.name)
+                        put("kind", theme.kind.name.lowercase())
                         putJsonArray("members") { theme.memberIds.forEach { add(it) } }
+                        put("query", theme.query)
+                        putJsonArray("excluded") { theme.excludedIds.forEach { add(it) } }
                     }
                 }
             }
@@ -113,6 +141,7 @@ class CustomThemes {
      * is not the JSON this writes (a file truncated by a mid-write power loss, say)
      * it leaves the themes empty and returns false, so a corrupt file degrades to
      * "no custom themes" and the caller can discard it rather than failing to start.
+     * A theme with no "kind" loads as manual, so an earlier manual-only file still reads.
      */
     fun load(serialized: String): Boolean {
         themes.clear()
@@ -129,8 +158,19 @@ class CustomThemes {
         val idElement = obj["id"] ?: throw IllegalArgumentException("custom theme missing id")
         val id = idElement.jsonPrimitive.content
         val name = obj["name"]?.let { it.jsonPrimitive.content }.orEmpty()
-        val members = LinkedHashSet<String>()
-        obj["members"]?.let { element -> element.jsonArray.forEach { members.add(it.jsonPrimitive.content) } }
-        themes[id] = MutableTheme(name, members)
+        val kind = if (obj["kind"]?.let { it.jsonPrimitive.content } == "search") CustomThemeKind.SEARCH else CustomThemeKind.MANUAL
+        val query = obj["query"]?.let { it.jsonPrimitive.content }.orEmpty()
+        themes[id] = MutableTheme(name, kind, idSet(obj, "members"), query, idSet(obj, "excluded"))
     }
+
+    private fun idSet(
+        obj: JsonObject,
+        field: String,
+    ): LinkedHashSet<String> {
+        val out = LinkedHashSet<String>()
+        obj[field]?.let { element -> element.jsonArray.forEach { out.add(it.jsonPrimitive.content) } }
+        return out
+    }
+
+    private fun newId(): String = "custom-${UUID.randomUUID()}"
 }

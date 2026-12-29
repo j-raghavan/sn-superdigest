@@ -30,6 +30,7 @@ function theme(label: string, ids: string[]): Theme {
     pinned: false,
     merged: false,
     custom: false,
+    query: '',
   };
 }
 

@@ -24,6 +24,7 @@ import {queryTerms} from '../domain/highlight';
 import {openSource, pickBackup} from '../native/host';
 import TabStrip, {Tab} from './TabStrip';
 import ThemesList from './ThemesList';
+import ThemeChips from './ThemeChips';
 import DigestCard from './DigestCard';
 import BinderRings from './BinderRings';
 import RelatedPanel from './RelatedPanel';
@@ -71,6 +72,8 @@ export default function HomeScreen(): React.JSX.Element {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [detail, setDetail] = useState<Digest | null>(null);
   const [related, setRelated] = useState<Digest | null>(null);
+  // The digest whose quick theme picker is open (from a long press on a card).
+  const [picker, setPicker] = useState<Digest | null>(null);
   const [columns, setColumns] = useState<1 | 2>(2);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -361,6 +364,22 @@ export default function HomeScreen(): React.JSX.Element {
     const index = next.findIndex(theme => theme.signature === id);
     setSelected(index >= 0 ? `theme-${index}` : THEMES);
   }, []);
+
+  // A saved-search theme, created from the current search: save the query, clear
+  // the search box, and open the new theme so its live matches are there to see.
+  const onCreateSearchTheme = useCallback(
+    async (name: string, searchQuery: string) => {
+      const id = await engine.createSearchTheme(name, searchQuery);
+      const next = await engine.themes();
+      setThemes(next);
+      setQuery('');
+      searchSeq.current++;
+      setResults([]);
+      const index = next.findIndex(theme => theme.signature === id);
+      setSelected(index >= 0 ? `theme-${index}` : THEMES);
+    },
+    [],
+  );
 
   const onRenameCustomTheme = useCallback(
     async (id: string, name: string) => {
@@ -661,6 +680,7 @@ export default function HomeScreen(): React.JSX.Element {
               onToggleColumns={() => setColumns(c => (c === 2 ? 1 : 2))}
               onSearch={onSearch}
               onOpen={setDetail}
+              onLongPress={setPicker}
               onBack={() => onSelectTab(THEMES)}
               themes={themes}
               onRenameTheme={onRenameTheme}
@@ -669,6 +689,7 @@ export default function HomeScreen(): React.JSX.Element {
               onUnmergeTheme={onUnmergeTheme}
               onRenameCustomTheme={onRenameCustomTheme}
               onDeleteCustomTheme={onDeleteCustomTheme}
+              onCreateSearchTheme={onCreateSearchTheme}
               scope={scope}
               onToggleScope={() =>
                 setScope(s => (s === 'theme' ? 'all' : 'theme'))
@@ -721,6 +742,16 @@ export default function HomeScreen(): React.JSX.Element {
           />
         </View>
       ) : null}
+      {picker ? (
+        <ThemePickerPanel
+          digest={picker}
+          customThemes={customThemes}
+          onAdd={onAddToCustomTheme}
+          onRemove={onRemoveFromCustomTheme}
+          onCreateWith={onCreateCustomThemeWith}
+          onClose={() => setPicker(null)}
+        />
+      ) : null}
       {help ? <HelpOverlay onClose={closeHelp} /> : null}
       {busy ? <LoadingOverlay progress={progress ?? undefined} /> : null}
     </View>
@@ -736,6 +767,7 @@ function Page({
   onToggleColumns,
   onSearch,
   onOpen,
+  onLongPress,
   onBack,
   themes,
   onRenameTheme,
@@ -744,6 +776,7 @@ function Page({
   onUnmergeTheme,
   onRenameCustomTheme,
   onDeleteCustomTheme,
+  onCreateSearchTheme,
   scope,
   onToggleScope,
   recent,
@@ -757,6 +790,7 @@ function Page({
   onToggleColumns: () => void;
   onSearch: (text: string) => void;
   onOpen: (digest: Digest) => void;
+  onLongPress: (digest: Digest) => void;
   onBack: () => void;
   themes: Theme[];
   onRenameTheme: (signature: string, name: string) => void;
@@ -765,6 +799,7 @@ function Page({
   onUnmergeTheme: (signature: string) => void;
   onRenameCustomTheme: (id: string, name: string) => void;
   onDeleteCustomTheme: (id: string) => void;
+  onCreateSearchTheme: (name: string, query: string) => void;
   scope: 'theme' | 'all';
   onToggleScope: () => void;
   recent: string[];
@@ -809,12 +844,22 @@ function Page({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [merging, setMerging] = useState(false);
+  const [savingSearch, setSavingSearch] = useState(false);
+  const [searchName, setSearchName] = useState('');
   // Leave rename and merge modes whenever the shown theme changes (switching tabs).
   const signature = theme?.signature;
   useEffect(() => {
     setEditing(false);
     setMerging(false);
   }, [signature]);
+  // Drop the save-as-theme box once the search is cleared, so it does not reopen
+  // half-filled on the next search.
+  useEffect(() => {
+    if (!searching) {
+      setSavingSearch(false);
+      setSearchName('');
+    }
+  }, [searching]);
 
   return (
     <View testID="superdigest-list" style={styles.list}>
@@ -846,6 +891,52 @@ function Page({
           </Pressable>
         ) : null}
       </View>
+      {searching ? (
+        savingSearch ? (
+          <View style={styles.saveSearchRow} testID="superdigest-save-search-row">
+            <TextInput
+              testID="superdigest-save-search-name"
+              style={styles.saveSearchInput}
+              value={searchName}
+              onChangeText={setSearchName}
+              placeholder="Name this saved search"
+              placeholderTextColor={COLORS.muted}
+              autoFocus
+            />
+            <Pressable
+              testID="superdigest-save-search-save"
+              style={styles.searchClear}
+              onPress={() => {
+                const name = searchName.trim();
+                if (name !== '') {
+                  onCreateSearchTheme(name, query.trim());
+                }
+                setSearchName('');
+                setSavingSearch(false);
+              }}>
+              <Text style={styles.searchClearText}>Save</Text>
+            </Pressable>
+            <Pressable
+              testID="superdigest-save-search-cancel"
+              style={styles.searchClear}
+              onPress={() => {
+                setSearchName('');
+                setSavingSearch(false);
+              }}>
+              <Text style={styles.searchClearText}>Cancel</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable
+            testID="superdigest-save-search"
+            style={styles.saveSearchButton}
+            onPress={() => setSavingSearch(true)}>
+            <Text style={styles.searchClearText}>
+              Save this search as a theme
+            </Text>
+          </Pressable>
+        )
+      ) : null}
       {query === '' && recent.length > 0 ? (
         <View style={styles.recentRow} testID="superdigest-recent">
           <Text style={styles.recentLabel}>Recent</Text>
@@ -1004,6 +1095,7 @@ function Page({
         results={scoped}
         columns={columns}
         onOpen={onOpen}
+        onLongPress={onLongPress}
         terms={terms}
       />
     </View>
@@ -1071,6 +1163,7 @@ function Body({
   results,
   columns,
   onOpen,
+  onLongPress,
   terms,
 }: {
   digests: Digest[];
@@ -1079,6 +1172,7 @@ function Body({
   results: SearchResult[];
   columns: 1 | 2;
   onOpen: (digest: Digest) => void;
+  onLongPress: (digest: Digest) => void;
   terms: string[];
 }): React.JSX.Element {
   // Build the rows once per change to the inputs, not on every render, so an
@@ -1127,7 +1221,12 @@ function Body({
               <View
                 key={cell.id}
                 style={columns === 2 ? styles.cell : styles.cellWide}>
-                <DigestCard digest={cell} onOpen={onOpen} terms={cellTerms} />
+                <DigestCard
+                  digest={cell}
+                  onOpen={onOpen}
+                  onLongPress={onLongPress}
+                  terms={cellTerms}
+                />
               </View>
             ))}
           </View>
@@ -1272,6 +1371,54 @@ function FlashcardsPanel({
             </View>
           )}
         </View>
+      </View>
+    </View>
+  );
+}
+
+// The quick theme picker from a long press on a digest card: a small panel over a
+// dimmed backdrop with the theme chips for that one idea, so it can be filed into a
+// theme without opening its full detail. Tapping the backdrop or Done closes it.
+function ThemePickerPanel({
+  digest,
+  customThemes,
+  onAdd,
+  onRemove,
+  onCreateWith,
+  onClose,
+}: {
+  digest: Digest;
+  customThemes: Theme[];
+  onAdd: (themeId: string, digestId: string) => void;
+  onRemove: (themeId: string, digestId: string) => void;
+  onCreateWith: (name: string, digestId: string) => void;
+  onClose: () => void;
+}): React.JSX.Element {
+  return (
+    <View style={styles.pickerBackdrop}>
+      <Pressable
+        testID="superdigest-picker-backdrop"
+        style={StyleSheet.absoluteFill}
+        onPress={onClose}
+      />
+      <View style={styles.picker} testID="superdigest-picker">
+        <Text style={styles.pickerTitle} numberOfLines={2}>
+          {digest.text}
+        </Text>
+        <ThemeChips
+          prefix="superdigest-picker"
+          customThemes={customThemes}
+          digestId={digest.id}
+          onAdd={onAdd}
+          onRemove={onRemove}
+          onCreateWith={onCreateWith}
+        />
+        <Pressable
+          testID="superdigest-picker-done"
+          style={styles.pickerDone}
+          onPress={onClose}>
+          <Text style={styles.themeAction}>Done</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -1435,6 +1582,26 @@ const styles = StyleSheet.create({
   },
   searchClear: {marginLeft: SPACE.md, paddingVertical: SPACE.sm},
   searchClearText: {fontSize: 15, color: COLORS.ink, fontWeight: '600'},
+  saveSearchButton: {
+    marginHorizontal: SPACE.lg,
+    paddingTop: SPACE.sm,
+  },
+  saveSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: SPACE.lg,
+    paddingTop: SPACE.sm,
+  },
+  saveSearchInput: {
+    flex: 1,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderWidth: 1,
+    borderColor: COLORS.hair,
+    borderRadius: 8,
+    fontSize: 16,
+    color: COLORS.ink,
+  },
   recentRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1551,6 +1718,32 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: SPACE.lg,
   },
+  // The long-press theme picker: a dimmed full-screen backdrop with a card of
+  // theme chips centred over it.
+  pickerBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.fill,
+    padding: SPACE.lg,
+  },
+  picker: {
+    width: '100%',
+    maxWidth: 520,
+    backgroundColor: COLORS.paper,
+    borderWidth: 1,
+    borderColor: COLORS.edge,
+    borderRadius: RADIUS,
+    padding: SPACE.lg,
+  },
+  pickerTitle: {
+    fontSize: 17,
+    color: COLORS.ink,
+    lineHeight: 24,
+    marginBottom: SPACE.md,
+  },
+  pickerDone: {alignSelf: 'flex-end', paddingTop: SPACE.sm},
   empty: {alignItems: 'center', justifyContent: 'center', padding: SPACE.xl},
   emptyTitle: {fontSize: 20, fontWeight: '600', color: COLORS.ink},
   emptyHint: {

@@ -1,15 +1,9 @@
 import React, {useEffect, useState} from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Digest, Neighbour, Theme, engine} from '../native/engine';
 import {leadLine, relationReasons, sourceLabel} from '../domain/relations';
 import BinderRings from './BinderRings';
+import ThemeChips from './ThemeChips';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 const TOP_RELATED = 3;
@@ -34,8 +28,9 @@ export default function DigestDetail({
   onRelated: (digest: Digest) => void;
   onOpenSource: (digest: Digest) => void;
   onOpenDigest: (digest: Digest) => void;
-  // The user's own themes, so this idea can be filed into one; a digest belongs to
-  // at most one, which the engine enforces. The signature of a custom theme is its id.
+  // The user's own themes, so this idea can be filed into them. A digest may be in
+  // several manual themes at once; a saved-search theme shows only when the idea
+  // matches it. The signature of a custom theme is its id.
   customThemes: Theme[];
   onAddToCustomTheme: (themeId: string, digestId: string) => void;
   onRemoveFromCustomTheme: (themeId: string, digestId: string) => void;
@@ -43,12 +38,6 @@ export default function DigestDetail({
 }): React.JSX.Element {
   const annotations = digest.comment.trim();
   const [related, setRelated] = useState<Neighbour[]>([]);
-  // The custom theme this idea is already in, if any, so its chip reads as on.
-  const inTheme = customThemes.find(theme =>
-    theme.members.some(member => member.id === digest.id),
-  );
-  const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -84,61 +73,14 @@ export default function DigestDetail({
         </Text>
 
         <Text style={styles.sectionLabel}>Themes</Text>
-        <View style={styles.themeChips} testID="superdigest-detail-themes">
-          {customThemes.map(theme => {
-            const on = inTheme?.signature === theme.signature;
-            return (
-              <Pressable
-                key={theme.signature}
-                testID={`superdigest-detail-theme-${theme.signature}`}
-                style={on ? styles.chipOn : styles.chip}
-                onPress={() =>
-                  on
-                    ? onRemoveFromCustomTheme(theme.signature, digest.id)
-                    : onAddToCustomTheme(theme.signature, digest.id)
-                }>
-                <Text
-                  style={on ? styles.chipOnText : styles.chipText}
-                  numberOfLines={1}>
-                  {on ? '✓ ' : ''}
-                  {theme.label || 'Theme'}
-                </Text>
-              </Pressable>
-            );
-          })}
-          {creating ? (
-            <View style={styles.chipInputRow}>
-              <TextInput
-                testID="superdigest-detail-theme-new-name"
-                style={styles.chipInput}
-                value={draft}
-                onChangeText={setDraft}
-                placeholder="New theme"
-                placeholderTextColor={COLORS.muted}
-                autoFocus
-              />
-              <Pressable
-                testID="superdigest-detail-theme-new-save"
-                onPress={() => {
-                  const name = draft.trim();
-                  if (name !== '') {
-                    onCreateCustomThemeWith(name, digest.id);
-                  }
-                  setDraft('');
-                  setCreating(false);
-                }}>
-                <Text style={styles.chipText}>Add</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable
-              testID="superdigest-detail-theme-new"
-              style={styles.chip}
-              onPress={() => setCreating(true)}>
-              <Text style={styles.chipText}>+ New theme</Text>
-            </Pressable>
-          )}
-        </View>
+        <ThemeChips
+          prefix="superdigest-detail"
+          customThemes={customThemes}
+          digestId={digest.id}
+          onAdd={onAddToCustomTheme}
+          onRemove={onRemoveFromCustomTheme}
+          onCreateWith={onCreateCustomThemeWith}
+        />
 
         <Text style={styles.sectionLabel}>Related ideas</Text>
         {related.length === 0 ? (
@@ -219,49 +161,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   sectionBody: {marginTop: SPACE.sm, fontSize: 17, color: COLORS.ink, lineHeight: 24},
-  themeChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    marginTop: SPACE.sm,
-  },
-  chip: {
-    marginRight: SPACE.sm,
-    marginBottom: SPACE.sm,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    borderRadius: RADIUS,
-  },
-  chipOn: {
-    marginRight: SPACE.sm,
-    marginBottom: SPACE.sm,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    borderWidth: 1,
-    borderColor: COLORS.ink,
-    borderRadius: RADIUS,
-    backgroundColor: COLORS.ink,
-  },
-  chipText: {fontSize: 15, color: COLORS.ink, fontWeight: '600'},
-  chipOnText: {fontSize: 15, color: COLORS.paper, fontWeight: '600'},
-  chipInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: SPACE.sm,
-  },
-  chipInput: {
-    marginRight: SPACE.md,
-    minWidth: 160,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    fontSize: 15,
-    color: COLORS.ink,
-    borderWidth: 1,
-    borderColor: COLORS.hair,
-    borderRadius: RADIUS,
-  },
   related: {
     marginTop: SPACE.md,
     borderWidth: 1,

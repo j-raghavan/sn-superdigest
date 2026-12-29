@@ -33,6 +33,8 @@ jest.mock('react-native', () => ({
       mergeThemes: (a: string, b: string) => mockMergeThemes(a, b),
       unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
       createCustomTheme: (name: string) => mockCreateCustomTheme(name),
+      createSearchTheme: (name: string, query: string) =>
+        mockCreateSearchTheme(name, query),
       renameCustomTheme: (id: string, name: string) =>
         mockRenameCustomTheme(id, name),
       deleteCustomTheme: (id: string) => mockDeleteCustomTheme(id),
@@ -65,6 +67,7 @@ const mockPinTheme = jest.fn();
 const mockMergeThemes = jest.fn();
 const mockUnmergeTheme = jest.fn();
 const mockCreateCustomTheme = jest.fn();
+const mockCreateSearchTheme = jest.fn();
 const mockRenameCustomTheme = jest.fn();
 const mockDeleteCustomTheme = jest.fn();
 const mockAddToCustomTheme = jest.fn();
@@ -115,6 +118,7 @@ beforeEach(() => {
     mockMergeThemes,
     mockUnmergeTheme,
     mockCreateCustomTheme,
+    mockCreateSearchTheme,
     mockRenameCustomTheme,
     mockDeleteCustomTheme,
     mockAddToCustomTheme,
@@ -229,6 +233,14 @@ test('createCustomTheme forwards the name and returns the new id', async () => {
   mockCreateCustomTheme.mockResolvedValue('custom-1');
   await expect(engine.createCustomTheme('Research')).resolves.toBe('custom-1');
   expect(mockCreateCustomTheme).toHaveBeenCalledWith('Research');
+});
+
+test('createSearchTheme forwards the name and query and returns the new id', async () => {
+  mockCreateSearchTheme.mockResolvedValue('custom-s');
+  await expect(engine.createSearchTheme('Gardens', 'gardening')).resolves.toBe(
+    'custom-s',
+  );
+  expect(mockCreateSearchTheme).toHaveBeenCalledWith('Gardens', 'gardening');
 });
 
 test('renameCustomTheme forwards the id and name', async () => {

@@ -63,12 +63,15 @@ export type Cluster = {
 // pin and merge, so a choice survives reclustering, or the custom theme's id when
 // custom), whether the user has pinned it, whether it is a merge of two or more
 // themes, and whether it is a theme the user created themselves (its members are
-// the digests they assigned, and its signature is the custom theme's id).
+// the digests they assigned, and its signature is the custom theme's id). A custom
+// theme with a non-empty query is a saved-search theme: its members are the live
+// matches of that query, and the query is the only thing empty for every other theme.
 export type Theme = Cluster & {
   signature: string;
   pinned: boolean;
   merged: boolean;
   custom: boolean;
+  query: string;
 };
 
 // A theme placed on the knowledge map: position and radius are 0..1.
@@ -142,6 +145,7 @@ type SuperDigestEngineNative = {
   mergeThemes(a: string, b: string): Promise<void>;
   unmergeTheme(signature: string): Promise<void>;
   createCustomTheme(name: string): Promise<string>;
+  createSearchTheme(name: string, query: string): Promise<string>;
   renameCustomTheme(id: string, name: string): Promise<void>;
   deleteCustomTheme(id: string): Promise<void>;
   addToCustomTheme(id: string, digestId: string): Promise<void>;
@@ -208,6 +212,9 @@ export const engine = {
   // Create a theme the user fills themselves; resolves its new stable id.
   createCustomTheme: (name: string): Promise<string> =>
     native.createCustomTheme(name),
+
+  createSearchTheme: (name: string, query: string): Promise<string> =>
+    native.createSearchTheme(name, query),
   // Rename a custom theme.
   renameCustomTheme: (id: string, name: string): Promise<void> =>
     native.renameCustomTheme(id, name),

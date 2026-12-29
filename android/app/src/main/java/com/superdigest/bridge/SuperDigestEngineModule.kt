@@ -385,6 +385,17 @@ class SuperDigestEngineModule(
         resolveIfSaved(promise, id)
     }
 
+    /** Creates a saved-search theme named [name] for [query], persists it, and resolves its id. */
+    @ReactMethod
+    fun createSearchTheme(
+        name: String,
+        query: String,
+        promise: Promise,
+    ) {
+        val id = engine.createSearchTheme(name, query)
+        resolveIfSaved(promise, id)
+    }
+
     /** Renames the custom theme [id], persists it, and resolves. */
     @ReactMethod
     fun renameCustomTheme(
