@@ -6,9 +6,10 @@ import {COLORS, RADIUS, SPACE} from './theme';
 // The row of custom themes a single digest can be filed into, shared by the digest
 // detail and the long-press picker. A manual theme (no query) is always offered as a
 // toggle: tap to add or remove. A saved-search theme (it has a query) is query-
-// defined, so it is shown only when this digest currently matches it, and tapping it
-// excludes the digest from that saved search. A "New theme" box files the digest
-// into a fresh manual theme in one step.
+// defined, so it is shown only when this digest is relevant to it, either a current
+// match (tap to exclude it) or one the user has excluded (tap to add it back), and
+// never offered for a digest that does not match at all. A "New theme" box files the
+// digest into a fresh manual theme in one step.
 export default function ThemeChips({
   prefix,
   customThemes,
@@ -28,7 +29,13 @@ export default function ThemeChips({
   const [draft, setDraft] = useState('');
   const isIn = (theme: Theme): boolean =>
     theme.members.some(member => member.id === digestId);
-  const chips = customThemes.filter(theme => theme.query === '' || isIn(theme));
+  const isExcluded = (theme: Theme): boolean =>
+    theme.excludedIds.includes(digestId);
+  // Manual themes are always offered; a saved-search theme only when this digest
+  // is one of its matches or one it has excluded (so the exclusion can be undone).
+  const chips = customThemes.filter(
+    theme => theme.query === '' || isIn(theme) || isExcluded(theme),
+  );
 
   return (
     <View style={styles.themeChips} testID={`${prefix}-themes`}>

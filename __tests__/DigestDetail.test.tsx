@@ -148,6 +148,7 @@ function customTheme(overrides: Partial<Theme>): Theme {
     merged: false,
     custom: true,
     query: '',
+    excludedIds: [],
     keywords: [],
     summary: '',
     members: [],

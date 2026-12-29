@@ -951,6 +951,7 @@ test('the map charts a theme timeline, and a bar opens that theme', async () => 
       merged: false,
       custom: false,
       query: '',
+      excludedIds: [],
     },
     {
       label: 'Health',
@@ -968,6 +969,7 @@ test('the map charts a theme timeline, and a bar opens that theme', async () => 
       merged: false,
       custom: false,
       query: '',
+      excludedIds: [],
     },
   ]);
 
@@ -1056,6 +1058,7 @@ function themeFixture(overrides: Record<string, unknown>) {
     merged: false,
     custom: false,
     query: '',
+    excludedIds: [],
     keywords: ['focus'],
     summary: 'deep work is valuable',
     members: [makeDigest({id: '1', text: 'deep work is valuable'})],
@@ -1161,6 +1164,7 @@ test('merging a theme folds in another, then the merged theme can be unmerged', 
     merged: true,
     custom: false,
     query: '',
+    excludedIds: [],
   });
   mockThemes
     .mockResolvedValueOnce([focus, garden])
@@ -1316,6 +1320,7 @@ test('creating a custom theme from the index opens it with custom controls', asy
     signature: 'custom-1',
     custom: true,
     query: '',
+    excludedIds: [],
     members: [],
   });
   mockThemes
@@ -1348,6 +1353,7 @@ test('a custom theme can be renamed and deleted from its page', async () => {
     signature: 'custom-1',
     custom: true,
     query: '',
+    excludedIds: [],
   });
   mockThemes.mockResolvedValue([custom]);
 
@@ -1376,6 +1382,7 @@ test('a digest detail files an idea into a custom theme it is not yet in', async
       signature: 'custom-1',
       custom: true,
       query: '',
+      excludedIds: [],
       members: [],
     }),
   ]);
@@ -1397,6 +1404,7 @@ test('a digest detail takes an idea out of the custom theme it is in', async () 
       signature: 'custom-1',
       custom: true,
       query: '',
+      excludedIds: [],
       members: [makeDigest({id: '1', text: 'deep work is valuable'})],
     }),
   ]);
@@ -1472,6 +1480,7 @@ test('a membership edit keeps the user on the theme open behind the detail when 
     signature: 'custom-b',
     custom: true,
     query: '',
+    excludedIds: [],
     members: [
       makeDigest({id: 'm2', text: 'beta two'}),
       makeDigest({id: 'm3', text: 'beta three'}),
@@ -1482,6 +1491,7 @@ test('a membership edit keeps the user on the theme open behind the detail when 
     signature: 'custom-a',
     custom: true,
     query: '',
+    excludedIds: [],
     members: [makeDigest({id: 'm1', text: 'alpha one'})],
   });
   // After the edit the sizes swap, so the themes reorder: Beta is no longer first.
@@ -1490,6 +1500,7 @@ test('a membership edit keeps the user on the theme open behind the detail when 
     signature: 'custom-a',
     custom: true,
     query: '',
+    excludedIds: [],
     members: [
       makeDigest({id: 'm1', text: 'alpha one'}),
       makeDigest({id: 'm2', text: 'beta two'}),
@@ -1500,6 +1511,7 @@ test('a membership edit keeps the user on the theme open behind the detail when 
     signature: 'custom-b',
     custom: true,
     query: '',
+    excludedIds: [],
     members: [makeDigest({id: 'm3', text: 'beta three'})],
   });
   mockThemes
@@ -1536,6 +1548,7 @@ test('moving the last member out of an automatic theme falls back to the index, 
     signature: 'custom-1',
     custom: true,
     query: '',
+    excludedIds: [],
     members: [],
   });
   const filledReading = themeFixture({
@@ -1543,6 +1556,7 @@ test('moving the last member out of an automatic theme falls back to the index, 
     signature: 'custom-1',
     custom: true,
     query: '',
+    excludedIds: [],
     members: [makeDigest({id: 'm1', text: 'focus member'})],
   });
   mockThemes
@@ -1577,6 +1591,7 @@ test('a search can be saved as a theme, which clears the search and opens it', a
     signature: 'custom-s',
     custom: true,
     query: 'gardening',
+    excludedIds: [],
     members: [makeDigest({id: '1', text: 'gardening and soil'})],
   });
   mockThemes
@@ -1638,6 +1653,7 @@ test('a long press on a card opens the theme picker and files the idea in', asyn
       signature: 'custom-1',
       custom: true,
       query: '',
+      excludedIds: [],
       members: [],
     }),
   ]);
@@ -1669,6 +1685,7 @@ test('tapping the picker backdrop closes it without a change', async () => {
       signature: 'custom-1',
       custom: true,
       query: '',
+      excludedIds: [],
       members: [],
     }),
   ]);
@@ -1693,6 +1710,7 @@ test('a saved-search chip shows on a matching digest and excluding it removes th
       signature: 'custom-s',
       custom: true,
       query: 'gardening',
+      excludedIds: [],
       members: [makeDigest({id: '1', text: 'gardening and soil'})],
     }),
   ]);
@@ -1716,6 +1734,7 @@ test('a saved-search theme the digest does not match offers no chip to add it', 
       signature: 'custom-s',
       custom: true,
       query: 'gardening',
+      excludedIds: [],
       members: [], // this digest is not a match
     }),
   ]);
@@ -1775,6 +1794,7 @@ test('a custom theme with no name shows a chip labelled "Theme"', async () => {
       signature: 'custom-1',
       custom: true,
       query: '',
+      excludedIds: [],
       members: [],
     }),
   ]);
@@ -1790,4 +1810,86 @@ test('a custom theme with no name shows a chip labelled "Theme"', async () => {
     }),
   ).not.toHaveLength(0);
   expect(textOf(renderer.toJSON())).toContain('Theme');
+});
+
+test('a failed theme save shows a notice rather than a silent change', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Reading',
+      signature: 'custom-1',
+      custom: true,
+      query: '',
+      excludedIds: [],
+      members: [],
+    }),
+  ]);
+  // The bridge rejects (and rolls back) when the atomic write fails.
+  mockDeleteCustomTheme
+    .mockReset()
+    .mockRejectedValue(new Error('E_PERSIST_CUSTOM_THEMES'));
+
+  const renderer = await render();
+  await openTheme(renderer);
+  await tap(renderer, 'superdigest-theme-delete');
+
+  expect(textOf(renderer.toJSON())).toContain("Couldn't save your themes");
+});
+
+test('an excluded saved-search digest can be added back from the detail', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockRelated.mockResolvedValue([]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Gardens',
+      signature: 'custom-s',
+      custom: true,
+      query: 'gardening',
+      members: [], // excluded, so not a current match
+      excludedIds: ['1'],
+    }),
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-card-1');
+
+  // The excluded digest still shows the saved-search chip; tapping it adds it back
+  // (a no-op exclusion is cleared), rather than there being no way to undo.
+  await tap(renderer, 'superdigest-detail-theme-custom-s');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-s', '1');
+  expect(mockRemoveFromCustomTheme).not.toHaveBeenCalled();
+});
+
+test('Save as theme is offered only when the search spans all digests', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: 'in', text: 'alpha inside'}),
+    makeDigest({id: 'out', text: 'alpha outside'}),
+  ]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Focus',
+      signature: 'sig-focus',
+      members: [makeDigest({id: 'in', text: 'alpha inside'})],
+    }),
+  ]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: 'in', text: 'alpha inside'}), score: 1},
+    {digest: makeDigest({id: 'out', text: 'alpha outside'}), score: 1},
+  ]);
+
+  const renderer = await render();
+  await openTheme(renderer); // open the automatic Focus theme
+  await type(renderer, 'alpha');
+
+  // All-themes scope (the default): what is shown is every match, so Save is safe.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-save-search'}),
+  ).not.toHaveLength(0);
+
+  // Narrowed to this theme, the shown matches are a subset a bare query cannot
+  // reproduce, so Save is withdrawn rather than silently broadening the theme.
+  await tap(renderer, 'superdigest-search-scope');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-save-search'}),
+  ).toHaveLength(0);
 });

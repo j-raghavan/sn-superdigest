@@ -89,6 +89,7 @@ internal object EngineMarshal {
                         putBoolean("merged", view.merged)
                         putBoolean("custom", view.custom)
                         putString("query", view.query)
+                        putArray("excluded", strings(view.excludedIds))
                     },
                 )
             }

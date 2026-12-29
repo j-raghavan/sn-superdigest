@@ -64,11 +64,51 @@ class CustomThemesTest {
     }
 
     @Test
-    fun addToASavedSearchThemeIsIgnored() {
+    fun addToASavedSearchThemeRestoresAnExclusionRatherThanAddingAMember() {
         val store = CustomThemes()
         val search = store.createSearch("S", "soil")
-        store.add(search, "gen-1")
-        assertEquals(emptyList<String>(), store.all().single().memberIds)
+        store.remove(search, "gen-1") // exclude a match
+        assertEquals(listOf("gen-1"), store.all().single().excludedIds)
+
+        store.add(search, "gen-1") // add it back
+        val theme = store.all().single()
+        assertEquals(emptyList<String>(), theme.excludedIds)
+        assertEquals(emptyList<String>(), theme.memberIds)
+    }
+
+    @Test
+    fun aFailedSaveRollsBackSoAFailedEditIsNotFlushedByALaterSave() {
+        val store = CustomThemes()
+        val a = store.createManual("A")
+
+        // Deleting A with a failing write rolls the store back: A is still here.
+        val failed = store.saveOrRollback({ false }) { store.delete(a) }
+        assertFalse(failed.saved)
+        assertTrue(store.all().any { it.id == a })
+
+        // A later successful edit of a different theme persists a store that still
+        // carries A, so A survives the next save and a reload from it.
+        val b = store.createManual("B")
+        var written = ""
+        val ok =
+            store.saveOrRollback({ json ->
+                written = json
+                true
+            }) { store.rename(b, "B2") }
+        assertTrue(ok.saved)
+        val restored = CustomThemes()
+        assertTrue(restored.load(written))
+        assertTrue(restored.all().any { it.id == a })
+        assertEquals("B2", restored.all().first { it.id == b }.name)
+    }
+
+    @Test
+    fun saveOrRollbackReturnsTheMutationsValueWhenTheWriteTakes() {
+        val store = CustomThemes()
+        val result = store.saveOrRollback({ true }) { store.createManual("A") }
+        assertTrue(result.saved)
+        assertTrue((result.value as String).startsWith("custom-"))
+        assertTrue(store.all().any { it.id == result.value })
     }
 
     @Test
@@ -212,10 +252,24 @@ class CustomThemesTest {
         assertEquals("gardening", matched.query)
         assertEquals(setOf("3", "4"), memberIds(matched))
 
-        // Excluding a match drops it from the live results and keeps the rest.
+        // Excluding a match drops it from the live results and keeps the rest, and
+        // the view carries the exclusion so the UI can offer to add it back.
         engine.removeFromCustomTheme(id, "3")
         val afterExclude = engine.themeViews().first { it.signature == id }
         assertEquals(setOf("4"), memberIds(afterExclude))
+        assertEquals(listOf("3"), afterExclude.excludedIds)
+    }
+
+    @Test
+    fun excludingASavedSearchMatchAndAddingItBackRestoresIt() {
+        val engine = DigestEngine().apply { load(sampleDigests()) }
+        val id = engine.createSearchTheme("Gardens", "gardening")
+
+        engine.removeFromCustomTheme(id, "3") // exclude
+        assertEquals(setOf("4"), memberIds(engine.themeViews().first { it.signature == id }))
+
+        engine.addToCustomTheme(id, "3") // add back
+        assertEquals(setOf("3", "4"), memberIds(engine.themeViews().first { it.signature == id }))
     }
 
     @Test

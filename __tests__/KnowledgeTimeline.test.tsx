@@ -25,6 +25,7 @@ function theme(label: string, times: number[]): Theme {
     merged: false,
     custom: false,
     query: '',
+    excludedIds: [],
   };
 }
 

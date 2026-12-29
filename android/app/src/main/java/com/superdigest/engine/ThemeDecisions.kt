@@ -141,7 +141,9 @@ class ThemeDecisions {
  * (so the UI can offer Unmerge), whether it is a theme the user created themselves
  * (so the UI offers the custom-theme actions rather than rename/pin/merge), and the
  * saved search behind it when it is a saved-search theme ([query] is empty for every
- * other theme, so a non-empty query marks a custom theme as saved-search).
+ * other theme, so a non-empty query marks a custom theme as saved-search), and the
+ * digest ids excluded from a saved-search theme (empty for every other theme), so
+ * the UI can offer to add an excluded digest back.
  */
 data class ThemeView(
     val cluster: Cluster,
@@ -150,4 +152,5 @@ data class ThemeView(
     val merged: Boolean,
     val custom: Boolean,
     val query: String,
+    val excludedIds: List<String>,
 )

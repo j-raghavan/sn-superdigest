@@ -72,6 +72,9 @@ export type Theme = Cluster & {
   merged: boolean;
   custom: boolean;
   query: string;
+  // The digest ids excluded from a saved-search theme (empty for every other
+  // theme), so the UI can offer to add an excluded digest back.
+  excludedIds: string[];
 };
 
 // A theme placed on the knowledge map: position and radius are 0..1.

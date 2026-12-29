@@ -351,7 +351,15 @@ class DigestEngine {
                 val theme = if (parts.size == 1) parts.first() else combineThemes(parts)
                 val named = themeChoices.nameOf(identity)
                 val labelled = if (named != null) theme.copy(label = named) else theme
-                ThemeView(labelled, identity, themeChoices.isPinned(identity), merged = parts.size > 1, custom = false, query = "")
+                ThemeView(
+                    labelled,
+                    identity,
+                    themeChoices.isPinned(identity),
+                    merged = parts.size > 1,
+                    custom = false,
+                    query = "",
+                    excludedIds = emptyList(),
+                )
             }
         // The user's own themes, each appended as its own theme.
         val byId = digests.associateBy { it.id }
@@ -392,6 +400,7 @@ class DigestEngine {
             merged = false,
             custom = true,
             query = if (theme.kind == CustomThemeKind.SEARCH) theme.query else "",
+            excludedIds = theme.excludedIds,
         )
     }
 

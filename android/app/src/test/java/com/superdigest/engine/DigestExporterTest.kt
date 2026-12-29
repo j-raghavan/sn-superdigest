@@ -106,7 +106,18 @@ class DigestExporterTest {
                 summary = "focus",
                 members = listOf(digest("1", "deep work is valuable", comment = "my note")),
             )
-        val themes = listOf(ThemeView(focus, "deep\u0000work", pinned = false, merged = false, custom = false, query = ""))
+        val themes =
+            listOf(
+                ThemeView(
+                    focus,
+                    "deep\u0000work",
+                    pinned = false,
+                    merged = false,
+                    custom = false,
+                    query = "",
+                    excludedIds = emptyList(),
+                ),
+            )
         val connections =
             listOf(ResearchConnection("deep work is valuable", "Supports", "rest matters too"))
 
@@ -131,6 +142,7 @@ class DigestExporterTest {
                 merged = false,
                 custom = false,
                 query = "",
+                excludedIds = emptyList(),
             )
         val md = DigestExporter.toResearch(listOf(theme), emptyList())
         assertTrue(md.contains("### A"))

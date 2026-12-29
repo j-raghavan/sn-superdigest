@@ -354,22 +354,48 @@ export default function HomeScreen(): React.JSX.Element {
     [reselectBySignature],
   );
 
+  // Every custom-theme edit persists through the bridge, which rejects (and rolls
+  // the change back) when the write fails. Run each edit through this guard so a
+  // failed save surfaces as a notice and nothing on screen claims a change that was
+  // not saved; a true return lets the caller go on to reload and reselect.
+  const saveThemes = useCallback(
+    async (edit: () => Promise<void>): Promise<boolean> => {
+      try {
+        await edit();
+        return true;
+      } catch {
+        setNotice("Couldn't save your themes. Nothing was changed.");
+        return false;
+      }
+    },
+    [],
+  );
+
   // Custom themes: the user's own. Creating one from the Themes index opens it so
   // they can start filling it; the other actions just reload the themes, which
   // re-runs the overlay so the lists, map and graph all reflect the change.
-  const onCreateCustomTheme = useCallback(async (name: string) => {
-    const id = await engine.createCustomTheme(name);
-    const next = await engine.themes();
-    setThemes(next);
-    const index = next.findIndex(theme => theme.signature === id);
-    setSelected(index >= 0 ? `theme-${index}` : THEMES);
-  }, []);
+  const onCreateCustomTheme = useCallback(
+    async (name: string) => {
+      let id = '';
+      await saveThemes(async () => {
+        id = await engine.createCustomTheme(name);
+      });
+      const next = await engine.themes();
+      setThemes(next);
+      const index = next.findIndex(theme => theme.signature === id);
+      setSelected(index >= 0 ? `theme-${index}` : THEMES);
+    },
+    [saveThemes],
+  );
 
   // A saved-search theme, created from the current search: save the query, clear
   // the search box, and open the new theme so its live matches are there to see.
   const onCreateSearchTheme = useCallback(
     async (name: string, searchQuery: string) => {
-      const id = await engine.createSearchTheme(name, searchQuery);
+      let id = '';
+      await saveThemes(async () => {
+        id = await engine.createSearchTheme(name, searchQuery);
+      });
       const next = await engine.themes();
       setThemes(next);
       setQuery('');
@@ -378,25 +404,29 @@ export default function HomeScreen(): React.JSX.Element {
       const index = next.findIndex(theme => theme.signature === id);
       setSelected(index >= 0 ? `theme-${index}` : THEMES);
     },
-    [],
+    [saveThemes],
   );
 
   const onRenameCustomTheme = useCallback(
     async (id: string, name: string) => {
-      await engine.renameCustomTheme(id, name);
+      await saveThemes(() => engine.renameCustomTheme(id, name));
       const next = await engine.themes();
       setThemes(next);
       reselectBySignature(next, id);
     },
-    [reselectBySignature],
+    [saveThemes, reselectBySignature],
   );
 
-  const onDeleteCustomTheme = useCallback(async (id: string) => {
-    await engine.deleteCustomTheme(id);
-    setThemes(await engine.themes());
-    // The theme is gone; fall back to the Themes index rather than a stale page.
-    setSelected(THEMES);
-  }, []);
+  const onDeleteCustomTheme = useCallback(
+    async (id: string) => {
+      await saveThemes(() => engine.deleteCustomTheme(id));
+      setThemes(await engine.themes());
+      // The theme is gone (or, on a failed save, unchanged and still in the list);
+      // either way fall back to the Themes index rather than a stale page.
+      setSelected(THEMES);
+    },
+    [saveThemes],
+  );
 
   // Membership edits come from a digest's detail, which sits over a theme page.
   // Reload through loadThemes so it re-anchors the open theme by its signature:
@@ -405,29 +435,31 @@ export default function HomeScreen(): React.JSX.Element {
   // different theme once the detail closes.
   const onAddToCustomTheme = useCallback(
     async (id: string, digestId: string) => {
-      await engine.addToCustomTheme(id, digestId);
+      await saveThemes(() => engine.addToCustomTheme(id, digestId));
       await loadThemes();
     },
-    [loadThemes],
+    [saveThemes, loadThemes],
   );
 
   const onRemoveFromCustomTheme = useCallback(
     async (id: string, digestId: string) => {
-      await engine.removeFromCustomTheme(id, digestId);
+      await saveThemes(() => engine.removeFromCustomTheme(id, digestId));
       await loadThemes();
     },
-    [loadThemes],
+    [saveThemes, loadThemes],
   );
 
   // Create a theme and drop this idea straight into it, without leaving the
   // digest the user is looking at.
   const onCreateCustomThemeWith = useCallback(
     async (name: string, digestId: string) => {
-      const id = await engine.createCustomTheme(name);
-      await engine.addToCustomTheme(id, digestId);
+      await saveThemes(async () => {
+        const id = await engine.createCustomTheme(name);
+        await engine.addToCustomTheme(id, digestId);
+      });
       await loadThemes();
     },
-    [loadThemes],
+    [saveThemes, loadThemes],
   );
 
   // A keystroke updates the box at once but defers the search, so holding a key
@@ -852,14 +884,14 @@ function Page({
     setEditing(false);
     setMerging(false);
   }, [signature]);
-  // Drop the save-as-theme box once the search is cleared, so it does not reopen
-  // half-filled on the next search.
+  // Drop the save-as-theme box whenever it is no longer offered (the search was
+  // cleared, or narrowed to this theme), so it does not reopen half-filled.
   useEffect(() => {
-    if (!searching) {
+    if (!(searching && scope === 'all')) {
       setSavingSearch(false);
       setSearchName('');
     }
-  }, [searching]);
+  }, [searching, scope]);
 
   return (
     <View testID="superdigest-list" style={styles.list}>
@@ -891,7 +923,7 @@ function Page({
           </Pressable>
         ) : null}
       </View>
-      {searching ? (
+      {searching && scope === 'all' ? (
         savingSearch ? (
           <View style={styles.saveSearchRow} testID="superdigest-save-search-row">
             <TextInput

@@ -12,6 +12,7 @@ function theme(overrides: Partial<Theme>): Theme {
     merged: false,
     custom: false,
     query: '',
+    excludedIds: [],
     keywords: ['focus'],
     summary: 'deep work is valuable',
     members: [makeDigest({id: '1'})],
@@ -176,6 +177,7 @@ test('a saved-search theme is marked "Saved search", a manual one "Custom"', asy
       signature: 'custom-s',
       custom: true,
       query: 'gardening',
+      excludedIds: [],
     }),
   ]);
   const content = textOf(renderer.toJSON());

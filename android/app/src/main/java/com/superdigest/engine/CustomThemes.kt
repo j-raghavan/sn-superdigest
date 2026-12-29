@@ -16,6 +16,12 @@ import java.util.UUID
 /** How a custom theme decides its members: a hand-picked list, or a saved query. */
 enum class CustomThemeKind { MANUAL, SEARCH }
 
+/** The outcome of [CustomThemes.saveOrRollback]: whether the write took, and the mutation's value. */
+data class SaveResult(
+    val saved: Boolean,
+    val value: Any?,
+)
+
 /**
  * A theme the user created. A [MANUAL][CustomThemeKind.MANUAL] theme holds the
  * digests they assigned, in the order added. A [SEARCH][CustomThemeKind.SEARCH]
@@ -87,15 +93,20 @@ class CustomThemes {
     }
 
     /**
-     * Add [digestId] to a manual theme. A saved-search theme is query-defined, so a
-     * hand add to one is ignored.
+     * Add [digestId] to the theme [id]: a hand-picked member of a manual theme, or,
+     * for a saved-search theme, clear the digest's exclusion so it rejoins the live
+     * matches. Add and [remove] are inverse for both kinds, so a mistaken removal
+     * can always be undone.
      */
     fun add(
         id: String,
         digestId: String,
     ) {
         val theme = themes[id] ?: return
-        if (theme.kind == CustomThemeKind.MANUAL) theme.memberIds.add(digestId)
+        when (theme.kind) {
+            CustomThemeKind.MANUAL -> theme.memberIds.add(digestId)
+            CustomThemeKind.SEARCH -> theme.excludedIds.remove(digestId)
+        }
     }
 
     /**
@@ -173,4 +184,22 @@ class CustomThemes {
     }
 
     private fun newId(): String = "custom-${UUID.randomUUID()}"
+
+    /**
+     * Apply [mutate], then persist the result with [save] (which writes the
+     * serialized store and reports whether the write took). If the write fails,
+     * roll the store back to its state before [mutate], so a failed edit is undone
+     * rather than left in memory to be flushed by a later successful save. Returns
+     * whether it saved and the value [mutate] produced (a new theme's id, or null).
+     */
+    fun saveOrRollback(
+        save: (String) -> Boolean,
+        mutate: () -> Any?,
+    ): SaveResult {
+        val snapshot = toJson()
+        val value = mutate()
+        val saved = save(toJson())
+        if (!saved) load(snapshot)
+        return SaveResult(saved, value)
+    }
 }

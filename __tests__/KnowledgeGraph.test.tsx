@@ -38,6 +38,7 @@ function themeFor(label: string, ids: string[]): Theme {
     merged: false,
     custom: false,
     query: '',
+    excludedIds: [],
   };
 }
 

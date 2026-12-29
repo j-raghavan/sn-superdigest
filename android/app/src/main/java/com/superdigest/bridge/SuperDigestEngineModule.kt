@@ -191,16 +191,22 @@ class SuperDigestEngineModule(
      * a custom-theme edit is the user's own data, so the caller rejects the bridge
      * call on a false rather than losing the edit silently.
      */
-    private fun persistCustomThemes(): Boolean =
-        AtomicWrite.write(File(reactApplicationContext.filesDir, CUSTOM_FILE), engine.customThemes.toJson())
+    private fun persistCustomThemes(json: String): Boolean = AtomicWrite.write(File(reactApplicationContext.filesDir, CUSTOM_FILE), json)
 
-    /** Resolves [promise] with [value] when the custom themes saved, else rejects it. */
-    private fun resolveIfSaved(
+    /**
+     * Run [mutate] on the custom themes and persist the result atomically. On a
+     * failed write the store is rolled back ([CustomThemes.saveOrRollback]) and the
+     * promise is rejected, so a failed edit is undone rather than left in memory to
+     * ride out on a later successful save, and the UI can tell the user nothing was
+     * saved.
+     */
+    private fun saveCustomThemes(
         promise: Promise,
-        value: Any?,
+        mutate: () -> Any?,
     ) {
-        if (persistCustomThemes()) {
-            promise.resolve(value)
+        val result = engine.customThemes.saveOrRollback(::persistCustomThemes, mutate)
+        if (result.saved) {
+            promise.resolve(result.value)
         } else {
             promise.reject("E_PERSIST_CUSTOM_THEMES", "Could not save the custom themes")
         }
@@ -381,8 +387,7 @@ class SuperDigestEngineModule(
         name: String,
         promise: Promise,
     ) {
-        val id = engine.createCustomTheme(name)
-        resolveIfSaved(promise, id)
+        saveCustomThemes(promise) { engine.createCustomTheme(name) }
     }
 
     /** Creates a saved-search theme named [name] for [query], persists it, and resolves its id. */
@@ -392,8 +397,7 @@ class SuperDigestEngineModule(
         query: String,
         promise: Promise,
     ) {
-        val id = engine.createSearchTheme(name, query)
-        resolveIfSaved(promise, id)
+        saveCustomThemes(promise) { engine.createSearchTheme(name, query) }
     }
 
     /** Renames the custom theme [id], persists it, and resolves. */
@@ -403,8 +407,10 @@ class SuperDigestEngineModule(
         name: String,
         promise: Promise,
     ) {
-        engine.renameCustomTheme(id, name)
-        resolveIfSaved(promise, null)
+        saveCustomThemes(promise) {
+            engine.renameCustomTheme(id, name)
+            null
+        }
     }
 
     /** Deletes the custom theme [id], persists it, and resolves. */
@@ -413,8 +419,10 @@ class SuperDigestEngineModule(
         id: String,
         promise: Promise,
     ) {
-        engine.deleteCustomTheme(id)
-        resolveIfSaved(promise, null)
+        saveCustomThemes(promise) {
+            engine.deleteCustomTheme(id)
+            null
+        }
     }
 
     /** Adds digest [digestId] to custom theme [id], persists it, and resolves. */
@@ -424,8 +432,10 @@ class SuperDigestEngineModule(
         digestId: String,
         promise: Promise,
     ) {
-        engine.addToCustomTheme(id, digestId)
-        resolveIfSaved(promise, null)
+        saveCustomThemes(promise) {
+            engine.addToCustomTheme(id, digestId)
+            null
+        }
     }
 
     /** Removes digest [digestId] from custom theme [id], persists it, and resolves. */
@@ -435,8 +445,10 @@ class SuperDigestEngineModule(
         digestId: String,
         promise: Promise,
     ) {
-        engine.removeFromCustomTheme(id, digestId)
-        resolveIfSaved(promise, null)
+        saveCustomThemes(promise) {
+            engine.removeFromCustomTheme(id, digestId)
+            null
+        }
     }
 
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
