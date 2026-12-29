@@ -46,9 +46,17 @@ jest.mock('react-native', () => ({
         mockRemoveFromCustomTheme(id, digestId),
       hideDigest: (id: string) => mockHideDigest(id),
       unhideDigest: (id: string) => mockUnhideDigest(id),
+      hideDigests: (ids: string[]) => mockHideDigests(ids),
+      unhideDigests: (ids: string[]) => mockUnhideDigests(ids),
       addKeyword: (id: string, keyword: string) => mockAddKeyword(id, keyword),
       removeKeyword: (id: string, keyword: string) =>
         mockRemoveKeyword(id, keyword),
+      addKeywordToMany: (ids: string[], keyword: string) =>
+        mockAddKeywordToMany(ids, keyword),
+      addManyToCustomTheme: (id: string, digestIds: string[]) =>
+        mockAddManyToCustomTheme(id, digestIds),
+      createCustomThemeWithMany: (name: string, digestIds: string[]) =>
+        mockCreateCustomThemeWithMany(name, digestIds),
       export: (asMarkdown: boolean) => mockExport(asMarkdown),
       exportResearch: () => mockExportResearch(),
       helpSeen: (dir: string | null) => mockHelpSeen(dir),
@@ -82,8 +90,13 @@ const mockAddToCustomTheme = jest.fn();
 const mockRemoveFromCustomTheme = jest.fn();
 const mockHideDigest = jest.fn();
 const mockUnhideDigest = jest.fn();
+const mockHideDigests = jest.fn();
+const mockUnhideDigests = jest.fn();
 const mockAddKeyword = jest.fn();
 const mockRemoveKeyword = jest.fn();
+const mockAddKeywordToMany = jest.fn();
+const mockAddManyToCustomTheme = jest.fn();
+const mockCreateCustomThemeWithMany = jest.fn();
 const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
 const mockHelpSeen = jest.fn();
@@ -139,8 +152,13 @@ beforeEach(() => {
     mockRemoveFromCustomTheme,
     mockHideDigest,
     mockUnhideDigest,
+    mockHideDigests,
+    mockUnhideDigests,
     mockAddKeyword,
     mockRemoveKeyword,
+    mockAddKeywordToMany,
+    mockAddManyToCustomTheme,
+    mockCreateCustomThemeWithMany,
     mockExport,
     mockExportResearch,
     mockHelpSeen,
@@ -315,6 +333,44 @@ test('removeKeyword forwards the digest id and keyword', async () => {
   mockRemoveKeyword.mockResolvedValue(undefined);
   await engine.removeKeyword('kb-9', 'focus');
   expect(mockRemoveKeyword).toHaveBeenCalledWith('kb-9', 'focus');
+});
+
+test('hideDigests forwards the whole selection of ids', async () => {
+  mockHideDigests.mockResolvedValue(undefined);
+  await engine.hideDigests(['kb-9', 'kb-3']);
+  expect(mockHideDigests).toHaveBeenCalledWith(['kb-9', 'kb-3']);
+});
+
+test('unhideDigests forwards the whole selection of ids', async () => {
+  mockUnhideDigests.mockResolvedValue(undefined);
+  await engine.unhideDigests(['kb-9', 'kb-3']);
+  expect(mockUnhideDigests).toHaveBeenCalledWith(['kb-9', 'kb-3']);
+});
+
+test('addKeywordToMany forwards the ids and keyword', async () => {
+  mockAddKeywordToMany.mockResolvedValue(undefined);
+  await engine.addKeywordToMany(['kb-9', 'kb-3'], 'focus');
+  expect(mockAddKeywordToMany).toHaveBeenCalledWith(['kb-9', 'kb-3'], 'focus');
+});
+
+test('addManyToCustomTheme forwards the theme id and digest ids', async () => {
+  mockAddManyToCustomTheme.mockResolvedValue(undefined);
+  await engine.addManyToCustomTheme('custom-1', ['kb-9', 'kb-3']);
+  expect(mockAddManyToCustomTheme).toHaveBeenCalledWith('custom-1', [
+    'kb-9',
+    'kb-3',
+  ]);
+});
+
+test('createCustomThemeWithMany forwards the name and ids and returns the id', async () => {
+  mockCreateCustomThemeWithMany.mockResolvedValue('custom-7');
+  await expect(
+    engine.createCustomThemeWithMany('Keepers', ['kb-9', 'kb-3']),
+  ).resolves.toBe('custom-7');
+  expect(mockCreateCustomThemeWithMany).toHaveBeenCalledWith('Keepers', [
+    'kb-9',
+    'kb-3',
+  ]);
 });
 
 test('approveLink decides the link as confirmed', async () => {

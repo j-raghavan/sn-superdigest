@@ -21,8 +21,13 @@ const mockAddToCustomTheme = jest.fn();
 const mockRemoveFromCustomTheme = jest.fn();
 const mockHideDigest = jest.fn();
 const mockUnhideDigest = jest.fn();
+const mockHideDigests = jest.fn();
+const mockUnhideDigests = jest.fn();
 const mockAddKeyword = jest.fn();
 const mockRemoveKeyword = jest.fn();
+const mockAddKeywordToMany = jest.fn();
+const mockAddManyToCustomTheme = jest.fn();
+const mockCreateCustomThemeWithMany = jest.fn();
 const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
 const mockHelpSeen = jest.fn();
@@ -74,9 +79,17 @@ jest.mock('../src/native/engine', () => ({
       mockRemoveFromCustomTheme(id, digestId),
     hideDigest: (id: string) => mockHideDigest(id),
     unhideDigest: (id: string) => mockUnhideDigest(id),
+    hideDigests: (ids: string[]) => mockHideDigests(ids),
+    unhideDigests: (ids: string[]) => mockUnhideDigests(ids),
     addKeyword: (id: string, keyword: string) => mockAddKeyword(id, keyword),
     removeKeyword: (id: string, keyword: string) =>
       mockRemoveKeyword(id, keyword),
+    addKeywordToMany: (ids: string[], keyword: string) =>
+      mockAddKeywordToMany(ids, keyword),
+    addManyToCustomTheme: (id: string, digestIds: string[]) =>
+      mockAddManyToCustomTheme(id, digestIds),
+    createCustomThemeWithMany: (name: string, digestIds: string[]) =>
+      mockCreateCustomThemeWithMany(name, digestIds),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
     exportResearch: () => mockExportResearch(),
     helpSeen: (dir: string | null) => mockHelpSeen(dir),
@@ -117,8 +130,13 @@ beforeEach(() => {
   mockRemoveFromCustomTheme.mockReset().mockResolvedValue(undefined);
   mockHideDigest.mockReset().mockResolvedValue(undefined);
   mockUnhideDigest.mockReset().mockResolvedValue(undefined);
+  mockHideDigests.mockReset().mockResolvedValue(undefined);
+  mockUnhideDigests.mockReset().mockResolvedValue(undefined);
   mockAddKeyword.mockReset().mockResolvedValue(undefined);
   mockRemoveKeyword.mockReset().mockResolvedValue(undefined);
+  mockAddKeywordToMany.mockReset().mockResolvedValue(undefined);
+  mockAddManyToCustomTheme.mockReset().mockResolvedValue(undefined);
+  mockCreateCustomThemeWithMany.mockReset().mockResolvedValue('custom-new');
   mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
   mockExportResearch
     .mockReset()
@@ -1866,6 +1884,195 @@ test('a failed removal shows a notice and offers no undo', async () => {
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-undo'}),
   ).toHaveLength(0);
+});
+
+async function enterSelection(
+  renderer: ReactTestRenderer.ReactTestRenderer,
+  id: string,
+) {
+  await openActions(renderer, id);
+  await tap(renderer, 'superdigest-actions-select-multiple');
+}
+
+function toggleCard(
+  renderer: ReactTestRenderer.ReactTestRenderer,
+  id: string,
+) {
+  return act(async () => {
+    renderer.root.findByProps({testID: `superdigest-card-${id}`}).props.onPress();
+  });
+}
+
+async function renderTwo() {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work is valuable'}),
+    makeDigest({id: '2', text: 'shallow work is common'}),
+  ]);
+  mockThemes.mockResolvedValue([]);
+  return render();
+}
+
+test('selecting multiple seeds the bar and tapping cards adds and removes them', async () => {
+  const renderer = await renderTwo();
+  await enterSelection(renderer, '1');
+
+  // The actions panel closed and the selection bar shows the seed digest.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-actions'}),
+  ).toHaveLength(0);
+  expect(textOf(renderer.toJSON())).toContain('1 selected');
+
+  await toggleCard(renderer, '2');
+  expect(textOf(renderer.toJSON())).toContain('2 selected');
+
+  await toggleCard(renderer, '2');
+  expect(textOf(renderer.toJSON())).toContain('1 selected');
+
+  // Deselecting the last digest leaves the bar at zero with Apply disabled.
+  await toggleCard(renderer, '1');
+  expect(textOf(renderer.toJSON())).toContain('0 selected');
+  expect(
+    renderer.root.findByProps({testID: 'superdigest-selection-apply'}).props
+      .disabled,
+  ).toBe(true);
+});
+
+test('removing a single-digest selection reads in the singular', async () => {
+  const renderer = await renderTwo();
+  await enterSelection(renderer, '1');
+  await tap(renderer, 'superdigest-selection-apply');
+
+  await tap(renderer, 'superdigest-selection-remove');
+
+  expect(mockHideDigests).toHaveBeenCalledWith(['1']);
+  expect(textOf(renderer.toJSON())).toContain('Removed 1 digest.');
+});
+
+test('a failed bulk restore shows a notice', async () => {
+  const renderer = await renderTwo();
+  await enterSelection(renderer, '1');
+  await toggleCard(renderer, '2');
+  await tap(renderer, 'superdigest-selection-apply');
+  await tap(renderer, 'superdigest-selection-remove');
+  mockUnhideDigests.mockReset().mockRejectedValue(new Error('no'));
+
+  await tap(renderer, 'superdigest-undo-action');
+
+  expect(textOf(renderer.toJSON())).toContain("Couldn't restore the digests");
+});
+
+test('a keyword applied from the selection panel tags the whole selection', async () => {
+  const renderer = await renderTwo();
+  await enterSelection(renderer, '1');
+  await toggleCard(renderer, '2');
+  await tap(renderer, 'superdigest-selection-apply');
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-selection-keyword-input'})
+      .props.onChangeText('focus');
+  });
+  await tap(renderer, 'superdigest-selection-keyword-add');
+
+  expect(mockAddKeywordToMany).toHaveBeenCalledWith(['1', '2'], 'focus');
+  // The selection clears once the action lands.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-selection-bar'}),
+  ).toHaveLength(0);
+});
+
+test('filing the selection into an existing theme saves it in one call', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: '1', text: 'deep work'}),
+    makeDigest({id: '2', text: 'shallow work'}),
+  ]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Keepers',
+      signature: 'custom-1',
+      custom: true,
+      query: '',
+      excludedIds: [],
+      members: [],
+    }),
+  ]);
+  const renderer = await render();
+  await enterSelection(renderer, '1');
+  await toggleCard(renderer, '2');
+  await tap(renderer, 'superdigest-selection-apply');
+
+  await tap(renderer, 'superdigest-selection-theme-custom-1');
+
+  expect(mockAddManyToCustomTheme).toHaveBeenCalledWith('custom-1', ['1', '2']);
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-selection-bar'}),
+  ).toHaveLength(0);
+});
+
+test('filing the selection into a new theme creates it with every member', async () => {
+  const renderer = await renderTwo();
+  await enterSelection(renderer, '1');
+  await toggleCard(renderer, '2');
+  await tap(renderer, 'superdigest-selection-apply');
+
+  await tap(renderer, 'superdigest-selection-theme-new');
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-selection-theme-new-name'})
+      .props.onChangeText('Keepers');
+  });
+  await tap(renderer, 'superdigest-selection-theme-new-save');
+
+  expect(mockCreateCustomThemeWithMany).toHaveBeenCalledWith('Keepers', [
+    '1',
+    '2',
+  ]);
+});
+
+test('removing the selection offers one undo that restores them all', async () => {
+  const renderer = await renderTwo();
+  await enterSelection(renderer, '1');
+  await toggleCard(renderer, '2');
+  await tap(renderer, 'superdigest-selection-apply');
+
+  await tap(renderer, 'superdigest-selection-remove');
+
+  expect(mockHideDigests).toHaveBeenCalledWith(['1', '2']);
+  expect(textOf(renderer.toJSON())).toContain('Removed 2 digests.');
+
+  await tap(renderer, 'superdigest-undo-action');
+  expect(mockUnhideDigests).toHaveBeenCalledWith(['1', '2']);
+});
+
+test('Cancel leaves selection mode without a change', async () => {
+  const renderer = await renderTwo();
+  await enterSelection(renderer, '1');
+
+  await tap(renderer, 'superdigest-selection-cancel');
+
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-selection-bar'}),
+  ).toHaveLength(0);
+  expect(mockHideDigests).not.toHaveBeenCalled();
+});
+
+test('a failed bulk keyword shows a notice and keeps the selection', async () => {
+  const renderer = await renderTwo();
+  mockAddKeywordToMany.mockReset().mockRejectedValue(new Error('no'));
+  await enterSelection(renderer, '1');
+  await tap(renderer, 'superdigest-selection-apply');
+
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-selection-keyword-input'})
+      .props.onChangeText('focus');
+  });
+  await tap(renderer, 'superdigest-selection-keyword-add');
+
+  expect(textOf(renderer.toJSON())).toContain("Couldn't save the keyword");
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-selection-bar'}),
+  ).not.toHaveLength(0);
 });
 
 test('a saved-search chip shows on a matching digest and excluding it removes the match', async () => {
