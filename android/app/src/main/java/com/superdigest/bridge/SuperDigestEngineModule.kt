@@ -6,6 +6,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.superdigest.engine.AtomicWrite
 import com.superdigest.engine.BackupFormatException
@@ -255,6 +256,15 @@ class SuperDigestEngineModule(
             engine.reapplyUserData()
             promise.reject("E_PERSIST_KEYWORDS", "Could not save the keyword")
         }
+    }
+
+    /** The non-null strings of a JS array, in order: how a selection of digest ids crosses the bridge. */
+    private fun stringList(array: ReadableArray): List<String> {
+        val out = ArrayList<String>(array.size())
+        for (i in 0 until array.size()) {
+            array.getString(i)?.let { out.add(it) }
+        }
+        return out
     }
 
     override fun getName(): String = NAME
@@ -510,6 +520,33 @@ class SuperDigestEngineModule(
         }
     }
 
+    /** Adds every digest in [digestIds] to custom theme [id] in one write, and resolves. */
+    @ReactMethod
+    fun addManyToCustomTheme(
+        id: String,
+        digestIds: ReadableArray,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) {
+            engine.addManyToCustomTheme(id, stringList(digestIds))
+            null
+        }
+    }
+
+    /**
+     * Creates a manual theme named [name] with every digest in [digestIds] already in it
+     * as one atomic save, and resolves the new id. One write, so a failed save leaves
+     * neither the theme nor any of its members behind.
+     */
+    @ReactMethod
+    fun createCustomThemeWithMany(
+        name: String,
+        digestIds: ReadableArray,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) { engine.createCustomThemeWithMany(name, stringList(digestIds)) }
+    }
+
     /** Removes digest [id] from SuperDigest (a reversible soft delete), persists it, and resolves. */
     @ReactMethod
     fun hideDigest(
@@ -526,6 +563,24 @@ class SuperDigestEngineModule(
         promise: Promise,
     ) {
         saveHidden(promise) { engine.unhide(id) }
+    }
+
+    /** Removes every digest in [ids] from SuperDigest in one write (reversible), and resolves. */
+    @ReactMethod
+    fun hideDigests(
+        ids: ReadableArray,
+        promise: Promise,
+    ) {
+        saveHidden(promise) { engine.hideMany(stringList(ids)) }
+    }
+
+    /** Restores every digest in [ids] in one write, and resolves. */
+    @ReactMethod
+    fun unhideDigests(
+        ids: ReadableArray,
+        promise: Promise,
+    ) {
+        saveHidden(promise) { engine.unhideMany(stringList(ids)) }
     }
 
     /** Adds the user keyword [keyword] to digest [id], persists it, and resolves. */
@@ -546,6 +601,16 @@ class SuperDigestEngineModule(
         promise: Promise,
     ) {
         saveKeywords(promise) { engine.removeKeyword(id, keyword) }
+    }
+
+    /** Adds the user keyword [keyword] to every digest in [ids] in one write, and resolves. */
+    @ReactMethod
+    fun addKeywordToMany(
+        ids: ReadableArray,
+        keyword: String,
+        promise: Promise,
+    ) {
+        saveKeywords(promise) { engine.addKeywordToMany(stringList(ids), keyword) }
     }
 
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */

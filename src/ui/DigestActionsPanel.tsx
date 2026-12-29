@@ -18,6 +18,7 @@ export default function DigestActionsPanel({
   onAddToTheme,
   onRemoveFromTheme,
   onCreateThemeWith,
+  onSelectMultiple,
   onRemove,
   onClose,
 }: {
@@ -28,6 +29,7 @@ export default function DigestActionsPanel({
   onAddToTheme: (themeId: string, digestId: string) => void;
   onRemoveFromTheme: (themeId: string, digestId: string) => void;
   onCreateThemeWith: (name: string, digestId: string) => void;
+  onSelectMultiple: () => void;
   onRemove: () => void;
   onClose: () => void;
 }): React.JSX.Element {
@@ -59,6 +61,14 @@ export default function DigestActionsPanel({
             onRemove={onRemoveFromTheme}
             onCreateWith={onCreateThemeWith}
           />
+          <Pressable
+            testID="superdigest-actions-select-multiple"
+            style={styles.selectMultiple}
+            onPress={onSelectMultiple}>
+            <Text style={styles.selectMultipleText}>
+              Select multiple to act on at once…
+            </Text>
+          </Pressable>
         </ScrollView>
         <View style={styles.footer}>
           <Pressable testID="superdigest-actions-remove" onPress={onRemove}>
@@ -113,4 +123,6 @@ const styles = StyleSheet.create({
   },
   remove: {fontSize: 16, color: COLORS.ink, fontWeight: '700'},
   done: {fontSize: 16, color: COLORS.ink, fontWeight: '600'},
+  selectMultiple: {marginTop: SPACE.lg, paddingTop: SPACE.sm},
+  selectMultipleText: {fontSize: 15, color: COLORS.ink, fontWeight: '600'},
 });

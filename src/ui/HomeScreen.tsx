@@ -34,6 +34,7 @@ import HelpOverlay from './HelpOverlay';
 import LoadingOverlay from './LoadingOverlay';
 import DigestDetail from './DigestDetail';
 import DigestActionsPanel from './DigestActionsPanel';
+import SelectionActionsPanel from './SelectionActionsPanel';
 import {COLORS, RADIUS, SPACE} from './theme';
 import {APP_VERSION} from '../version';
 
@@ -75,6 +76,10 @@ export default function HomeScreen(): React.JSX.Element {
   // The digest whose actions panel is open (from a long press on a card): keywords,
   // filing into a theme, and removal.
   const [actions, setActions] = useState<Digest | null>(null);
+  // The ids the reader has picked for a bulk action (null when not selecting), and
+  // whether the bulk actions panel is open over that selection.
+  const [selection, setSelection] = useState<Set<string> | null>(null);
+  const [selectionPanel, setSelectionPanel] = useState(false);
   const [columns, setColumns] = useState<1 | 2>(2);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -566,6 +571,117 @@ export default function HomeScreen(): React.JSX.Element {
     [runSaving, loadDigests, loadThemes],
   );
 
+  // Enter multi-select seeded with the digest whose actions panel is open, closing
+  // that panel: the reader picks more cards, then applies one action to them all.
+  const onSelectMultiple = useCallback((id: string) => {
+    setActions(null);
+    setSelection(new Set([id]));
+  }, []);
+
+  // Add or drop a card from the selection as it is tapped in selection mode.
+  const onToggleSelect = useCallback((digest: Digest) => {
+    setSelection(prev => {
+      if (prev === null) {
+        return prev;
+      }
+      const next = new Set(prev);
+      if (next.has(digest.id)) {
+        next.delete(digest.id);
+      } else {
+        next.add(digest.id);
+      }
+      return next;
+    });
+  }, []);
+
+  // Leave selection mode and close the bulk panel (after an action, or on Cancel).
+  const exitSelection = useCallback(() => {
+    setSelection(null);
+    setSelectionPanel(false);
+  }, []);
+
+  // The picked ids as a plain array, the shape the bulk engine calls take. Derived
+  // on every render (an empty array when nothing is selected), so the handlers read
+  // it without re-checking the selection, and the Apply button is already disabled
+  // when it is empty, so a bulk action never runs on nothing.
+  const selectedIds = useMemo(
+    () => (selection ? Array.from(selection) : []),
+    [selection],
+  );
+
+  // The bulk actions, each applied to the whole selection in one engine call (one
+  // write, one rebuild), then clearing the selection once it lands. A failed save
+  // surfaces a notice and leaves the selection so it can be retried.
+  const onBulkAddKeyword = useCallback(
+    async (keyword: string) => {
+      const saved = await runSaving(
+        () => engine.addKeywordToMany(selectedIds, keyword),
+        "Couldn't save the keyword. Nothing was changed.",
+      );
+      if (saved) {
+        await loadDigests();
+        exitSelection();
+      }
+    },
+    [selectedIds, runSaving, loadDigests, exitSelection],
+  );
+
+  const onBulkAddToTheme = useCallback(
+    async (themeId: string) => {
+      const saved = await saveThemes(() =>
+        engine.addManyToCustomTheme(themeId, selectedIds),
+      );
+      if (saved) {
+        await loadThemes();
+        exitSelection();
+      }
+    },
+    [selectedIds, saveThemes, loadThemes, exitSelection],
+  );
+
+  const onBulkCreateThemeWith = useCallback(
+    async (name: string) => {
+      const saved = await saveThemes(async () => {
+        await engine.createCustomThemeWithMany(name, selectedIds);
+      });
+      if (saved) {
+        await loadThemes();
+        exitSelection();
+      }
+    },
+    [selectedIds, saveThemes, loadThemes, exitSelection],
+  );
+
+  // A reversible bulk removal: hide the whole selection, reload what it left, and
+  // offer one Undo that restores every removed digest at once.
+  const onBulkRemove = useCallback(async () => {
+    const ids = selectedIds;
+    const saved = await runSaving(
+      () => engine.hideDigests(ids),
+      "Couldn't remove the digests. Nothing was changed.",
+    );
+    if (!saved) {
+      return;
+    }
+    exitSelection();
+    await loadDigests();
+    await loadThemes();
+    setUndo({
+      text: `Removed ${ids.length} digest${ids.length === 1 ? '' : 's'}.`,
+      onUndo: async () => {
+        setUndo(null);
+        const back = await runSaving(
+          () => engine.unhideDigests(ids),
+          "Couldn't restore the digests. Nothing was changed.",
+        );
+        if (back) {
+          await loadDigests();
+          await loadThemes();
+        }
+      },
+    });
+  }, [selectedIds, runSaving, loadDigests, loadThemes, exitSelection]);
+
   // A keystroke updates the box at once but defers the search, so holding a key
   // or typing fast does not refresh the e-ink screen on every character.
   const onSearch = useCallback(
@@ -745,6 +861,35 @@ export default function HomeScreen(): React.JSX.Element {
           </Pressable>
         </View>
       ) : null}
+      {selection !== null ? (
+        <View style={styles.notice} testID="superdigest-selection-bar">
+          <Text style={styles.noticeText}>
+            {selection.size} selected. Tap digests to pick more.
+          </Text>
+          <View style={styles.selectionActions}>
+            <Pressable
+              testID="superdigest-selection-apply"
+              onPress={() => setSelectionPanel(true)}
+              disabled={selection.size === 0}
+              hitSlop={SPACE.md}>
+              <Text
+                style={
+                  selection.size === 0
+                    ? styles.selectionDisabled
+                    : styles.noticeDismiss
+                }>
+                Apply
+              </Text>
+            </Pressable>
+            <Pressable
+              testID="superdigest-selection-cancel"
+              onPress={exitSelection}
+              hitSlop={SPACE.md}>
+              <Text style={styles.noticeDismiss}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.body}>
         <View style={styles.tabColumn}>
@@ -830,6 +975,9 @@ export default function HomeScreen(): React.JSX.Element {
               onSearch={onSearch}
               onOpen={setDetail}
               onLongPress={setActions}
+              selectable={selection !== null}
+              selectedIds={selection}
+              onToggleSelect={onToggleSelect}
               onBack={() => onSelectTab(THEMES)}
               themes={themes}
               onRenameTheme={onRenameTheme}
@@ -900,8 +1048,20 @@ export default function HomeScreen(): React.JSX.Element {
           onAddToTheme={onAddToCustomTheme}
           onRemoveFromTheme={onRemoveFromCustomTheme}
           onCreateThemeWith={onCreateCustomThemeWith}
+          onSelectMultiple={() => onSelectMultiple(actions.id)}
           onRemove={() => onRemoveDigest(actions.id)}
           onClose={() => setActions(null)}
+        />
+      ) : null}
+      {selection !== null && selectionPanel ? (
+        <SelectionActionsPanel
+          count={selection.size}
+          customThemes={customThemes}
+          onAddKeyword={onBulkAddKeyword}
+          onAddToTheme={onBulkAddToTheme}
+          onCreateThemeWith={onBulkCreateThemeWith}
+          onRemove={onBulkRemove}
+          onClose={() => setSelectionPanel(false)}
         />
       ) : null}
       {help ? <HelpOverlay onClose={closeHelp} /> : null}
@@ -920,6 +1080,9 @@ function Page({
   onSearch,
   onOpen,
   onLongPress,
+  selectable,
+  selectedIds,
+  onToggleSelect,
   onBack,
   themes,
   onRenameTheme,
@@ -943,6 +1106,9 @@ function Page({
   onSearch: (text: string) => void;
   onOpen: (digest: Digest) => void;
   onLongPress: (digest: Digest) => void;
+  selectable: boolean;
+  selectedIds: Set<string> | null;
+  onToggleSelect: (digest: Digest) => void;
   onBack: () => void;
   themes: Theme[];
   onRenameTheme: (signature: string, name: string) => void;
@@ -1261,6 +1427,9 @@ function Page({
         columns={columns}
         onOpen={onOpen}
         onLongPress={onLongPress}
+        selectable={selectable}
+        selectedIds={selectedIds}
+        onToggleSelect={onToggleSelect}
         terms={terms}
       />
     </View>
@@ -1329,6 +1498,9 @@ function Body({
   columns,
   onOpen,
   onLongPress,
+  selectable,
+  selectedIds,
+  onToggleSelect,
   terms,
 }: {
   digests: Digest[];
@@ -1338,6 +1510,9 @@ function Body({
   columns: 1 | 2;
   onOpen: (digest: Digest) => void;
   onLongPress: (digest: Digest) => void;
+  selectable: boolean;
+  selectedIds: Set<string> | null;
+  onToggleSelect: (digest: Digest) => void;
   terms: string[];
 }): React.JSX.Element {
   // Build the rows once per change to the inputs, not on every render, so an
@@ -1346,6 +1521,14 @@ function Body({
   const rows = useMemo(
     () => buildRows(digests, theme, searching, results, columns),
     [digests, theme, searching, results, columns],
+  );
+  // The list re-renders its rows only when data or extraData changes by reference.
+  // selectedIds is replaced with a new Set on every toggle, so folding it in (with
+  // the terms and the mode) makes a pick or unpick repaint the checkboxes, while a
+  // browse view with no selection keeps a stable value and the memoized cards.
+  const extra = useMemo(
+    () => ({terms, selectable, selectedIds}),
+    [terms, selectable, selectedIds],
   );
   if (searching && results.length === 0) {
     return <Message text="No matches" />;
@@ -1369,7 +1552,7 @@ function Body({
       style={styles.gridList}
       contentContainerStyle={styles.gridContent}
       data={rows}
-      extraData={cellTerms}
+      extraData={extra}
       keyExtractor={row => row.key}
       initialNumToRender={INITIAL_ROWS}
       windowSize={WINDOW_SIZE}
@@ -1391,6 +1574,9 @@ function Body({
                   onOpen={onOpen}
                   onLongPress={onLongPress}
                   terms={cellTerms}
+                  selectable={selectable}
+                  selected={selectedIds?.has(cell.id) ?? false}
+                  onToggleSelect={onToggleSelect}
                 />
               </View>
             ))}
@@ -1612,6 +1798,8 @@ const styles = StyleSheet.create({
     marginRight: SPACE.md,
   },
   noticeDismiss: {fontSize: 14, color: COLORS.paper, fontWeight: '700'},
+  selectionActions: {flexDirection: 'row', alignItems: 'center', gap: SPACE.lg},
+  selectionDisabled: {fontSize: 14, color: COLORS.muted, fontWeight: '700'},
   // The binder: tab strip, ring spine, then the page.
   body: {flex: 1, flexDirection: 'row', backgroundColor: COLORS.fill},
   tabColumn: {width: 74, flexShrink: 0},

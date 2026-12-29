@@ -157,10 +157,15 @@ type SuperDigestEngineNative = {
   deleteCustomTheme(id: string): Promise<void>;
   addToCustomTheme(id: string, digestId: string): Promise<void>;
   removeFromCustomTheme(id: string, digestId: string): Promise<void>;
+  addManyToCustomTheme(id: string, digestIds: string[]): Promise<void>;
+  createCustomThemeWithMany(name: string, digestIds: string[]): Promise<string>;
   hideDigest(id: string): Promise<void>;
   unhideDigest(id: string): Promise<void>;
+  hideDigests(ids: string[]): Promise<void>;
+  unhideDigests(ids: string[]): Promise<void>;
   addKeyword(id: string, keyword: string): Promise<void>;
   removeKeyword(id: string, keyword: string): Promise<void>;
+  addKeywordToMany(ids: string[], keyword: string): Promise<void>;
   export(asMarkdown: boolean): Promise<string>;
 };
 
@@ -242,17 +247,32 @@ export const engine = {
   // Remove a digest from a custom theme; it returns to its automatic theme.
   removeFromCustomTheme: (id: string, digestId: string): Promise<void> =>
     native.removeFromCustomTheme(id, digestId),
+  // File a whole selection of digests into a custom theme in one save.
+  addManyToCustomTheme: (id: string, digestIds: string[]): Promise<void> =>
+    native.addManyToCustomTheme(id, digestIds),
+  // Create a theme and file a whole selection of digests into it in one atomic save.
+  createCustomThemeWithMany: (
+    name: string,
+    digestIds: string[],
+  ): Promise<string> => native.createCustomThemeWithMany(name, digestIds),
   // Remove a digest from SuperDigest (a reversible soft delete; the device's own
   // Digest collection is never touched).
   hideDigest: (id: string): Promise<void> => native.hideDigest(id),
   // Restore a removed digest.
   unhideDigest: (id: string): Promise<void> => native.unhideDigest(id),
+  // Remove a whole selection of digests in one save (reversible).
+  hideDigests: (ids: string[]): Promise<void> => native.hideDigests(ids),
+  // Restore a whole selection of digests in one save.
+  unhideDigests: (ids: string[]): Promise<void> => native.unhideDigests(ids),
   // Add a keyword to a digest, so it is searchable by it and shows it.
   addKeyword: (id: string, keyword: string): Promise<void> =>
     native.addKeyword(id, keyword),
   // Remove a keyword the user added to a digest.
   removeKeyword: (id: string, keyword: string): Promise<void> =>
     native.removeKeyword(id, keyword),
+  // Add one keyword to a whole selection of digests in one save.
+  addKeywordToMany: (ids: string[], keyword: string): Promise<void> =>
+    native.addKeywordToMany(ids, keyword),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.
   approveLink: (a: string, b: string): Promise<void> =>
     native.decideLink(a, b, true),
