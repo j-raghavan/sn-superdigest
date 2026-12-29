@@ -7,18 +7,22 @@ import {COLORS, SPACE} from './theme';
 
 // One digest in the binder page: its passage, then a footer with where it came
 // from (document and page) and whether it carries a handwritten note, closed by
-// a hairline rule. Tapping opens it. When search terms are given, the words that
-// matched are bolded in the passage.
+// a hairline rule. Tapping opens it. When terms are given, they are emphasized in
+// the passage: a search underlines as well as bolds, so a transient match stands
+// out hard; a theme's own keywords bold only (underline off), so browsing a theme
+// shows why each passage belongs without littering the page with underlines.
 function DigestCard({
   digest,
   onOpen,
   onLongPress,
   terms,
+  underline = true,
 }: {
   digest: Digest;
   onOpen: (digest: Digest) => void;
   onLongPress?: (digest: Digest) => void;
   terms: string[];
+  underline?: boolean;
 }): React.JSX.Element {
   return (
     <Pressable
@@ -32,7 +36,13 @@ function DigestCard({
           : highlight(digest.text, terms).map((segment, index) => (
               <Text
                 key={index}
-                style={segment.match ? styles.match : undefined}>
+                style={
+                  segment.match
+                    ? underline
+                      ? styles.match
+                      : styles.emphasis
+                    : undefined
+                }>
                 {segment.text}
               </Text>
             ))}
@@ -60,6 +70,7 @@ const styles = StyleSheet.create({
   card: {paddingTop: SPACE.md},
   text: {fontSize: 18, lineHeight: 26, color: COLORS.ink, fontFamily: 'serif'},
   match: {fontWeight: '700', textDecorationLine: 'underline'},
+  emphasis: {fontWeight: '700'},
   footer: {
     marginTop: SPACE.md,
     flexDirection: 'row',

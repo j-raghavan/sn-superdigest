@@ -3,7 +3,7 @@ jest.mock('../src/native/engine', () => ({engine: {}}));
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import KnowledgeTree from '../src/ui/KnowledgeTree';
-import {makeDigest, textOf} from './helpers/render';
+import {flatStyle, makeDigest, textOf} from './helpers/render';
 import type {Cluster} from '../src/native/engine';
 
 const mockOpen = jest.fn();
@@ -91,6 +91,26 @@ test('shortens a long leaf label to a lead with an ellipsis', async () => {
   expect(content).toContain('…');
   expect(content).not.toContain(long);
   expect(content).not.toContain(unbroken);
+});
+
+test('bolds the theme keyword inside a revealed digest leaf', async () => {
+  const renderer = await render([
+    {
+      label: 'Focus',
+      keywords: ['focus'],
+      summary: 's',
+      members: [makeDigest({id: '1', text: 'focus and flow'})],
+    },
+  ]);
+
+  await tap(renderer, 'superdigest-tree-t0'); // reveal the theme's digests
+  const bold = renderer.root.findAll(
+    node =>
+      String(node.type) === 'Text' &&
+      node.props.children === 'focus' &&
+      flatStyle(node.props.style).fontWeight === '700',
+  );
+  expect(bold).toHaveLength(1);
 });
 
 test('focusing a theme enlarges its digests and shrinks the rest', async () => {

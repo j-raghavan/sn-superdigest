@@ -3,6 +3,7 @@ import {LayoutChangeEvent, Pressable, StyleSheet, Text, View} from 'react-native
 import {Cluster, Digest} from '../native/engine';
 import {Point, SizedNode, layoutTree} from '../domain/treeLayout';
 import {leadLine} from '../domain/relations';
+import {highlight, keywordTerms} from '../domain/highlight';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 // The knowledge map as a focus+context (fisheye) node-link tree. You tap to
@@ -28,7 +29,16 @@ type Kind = 'root' | 'theme' | 'digest';
 type TNode =
   | {id: string; kind: 'root'; label: string; children: TNode[]}
   | {id: string; kind: 'theme'; label: string; themeIndex: number; children: TNode[]}
-  | {id: string; kind: 'digest'; label: string; digest: Digest; children: TNode[]};
+  | {
+      id: string;
+      kind: 'digest';
+      label: string;
+      // The parent theme's keywords, so the lead line bolds the words that place
+      // this digest in the theme, matching the theme's own digest list.
+      terms: string[];
+      digest: Digest;
+      children: TNode[];
+    };
 
 type Tier = 'frontier' | 'focus' | 'trail' | 'dim';
 type Box = {w: number; h: number; font: number; lines: number; opacity: number};
@@ -197,10 +207,11 @@ function buildModel(
 }
 
 function buildStructure(themes: Cluster[], expanded: Set<string>): TNode {
-  const digestNode = (theme: string, digest: Digest): TNode => ({
+  const digestNode = (theme: string, terms: string[], digest: Digest): TNode => ({
     id: `${theme}/d${digest.id}`,
     kind: 'digest',
     label: leadLine(digest.text, LEAF_LEAD),
+    terms,
     digest,
     children: [],
   });
@@ -210,8 +221,9 @@ function buildStructure(themes: Cluster[], expanded: Set<string>): TNode {
     label: 'SuperDigest',
     children: themes.map((theme, index) => {
       const id = `t${index}`;
+      const terms = keywordTerms(theme.keywords);
       const children = expanded.has(id)
-        ? theme.members.map(member => digestNode(id, member))
+        ? theme.members.map(member => digestNode(id, terms, member))
         : [];
       const label = `${theme.label || 'Theme'} (${theme.members.length})`;
       return {id, kind: 'theme', label, themeIndex: index, children};
@@ -346,7 +358,13 @@ function NodeView({
       <Text
         style={[styles.nodeLabel, kindStyle.label, {fontSize: box.font}]}
         numberOfLines={box.lines}>
-        {node.label}
+        {node.kind === 'digest' && node.terms.length > 0
+          ? highlight(node.label, node.terms).map((segment, index) => (
+              <Text key={index} style={segment.match ? styles.leafMatch : undefined}>
+                {segment.text}
+              </Text>
+            ))
+          : node.label}
       </Text>
     </Pressable>
   );
@@ -407,6 +425,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.paper,
   },
   nodeLabel: {textAlign: 'center', color: COLORS.ink},
+  leafMatch: {fontWeight: '700'},
   rootNode: {backgroundColor: COLORS.ink, borderColor: COLORS.ink},
   rootLabel: {color: COLORS.paper, fontWeight: '700'},
   themeNode: {borderColor: COLORS.ink},
