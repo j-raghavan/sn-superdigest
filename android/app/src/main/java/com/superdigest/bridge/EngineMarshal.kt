@@ -87,6 +87,7 @@ internal object EngineMarshal {
                         putString("signature", view.signature)
                         putBoolean("pinned", view.pinned)
                         putBoolean("merged", view.merged)
+                        putBoolean("custom", view.custom)
                     },
                 )
             }

@@ -351,6 +351,61 @@ export default function HomeScreen(): React.JSX.Element {
     [reselectBySignature],
   );
 
+  // Custom themes: the user's own. Creating one from the Themes index opens it so
+  // they can start filling it; the other actions just reload the themes, which
+  // re-runs the overlay so the lists, map and graph all reflect the change.
+  const onCreateCustomTheme = useCallback(async (name: string) => {
+    const id = await engine.createCustomTheme(name);
+    const next = await engine.themes();
+    setThemes(next);
+    const index = next.findIndex(theme => theme.signature === id);
+    setSelected(index >= 0 ? `theme-${index}` : THEMES);
+  }, []);
+
+  const onRenameCustomTheme = useCallback(
+    async (id: string, name: string) => {
+      await engine.renameCustomTheme(id, name);
+      const next = await engine.themes();
+      setThemes(next);
+      reselectBySignature(next, id);
+    },
+    [reselectBySignature],
+  );
+
+  const onDeleteCustomTheme = useCallback(async (id: string) => {
+    await engine.deleteCustomTheme(id);
+    setThemes(await engine.themes());
+    // The theme is gone; fall back to the Themes index rather than a stale page.
+    setSelected(THEMES);
+  }, []);
+
+  const onAddToCustomTheme = useCallback(
+    async (id: string, digestId: string) => {
+      await engine.addToCustomTheme(id, digestId);
+      setThemes(await engine.themes());
+    },
+    [],
+  );
+
+  const onRemoveFromCustomTheme = useCallback(
+    async (id: string, digestId: string) => {
+      await engine.removeFromCustomTheme(id, digestId);
+      setThemes(await engine.themes());
+    },
+    [],
+  );
+
+  // Create a theme and drop this idea straight into it, without leaving the
+  // digest the user is looking at.
+  const onCreateCustomThemeWith = useCallback(
+    async (name: string, digestId: string) => {
+      const id = await engine.createCustomTheme(name);
+      await engine.addToCustomTheme(id, digestId);
+      setThemes(await engine.themes());
+    },
+    [],
+  );
+
   // A keystroke updates the box at once but defers the search, so holding a key
   // or typing fast does not refresh the e-ink screen on every character.
   const onSearch = useCallback(
@@ -411,6 +466,11 @@ export default function HomeScreen(): React.JSX.Element {
     const match = /^theme-(\d+)$/.exec(selected);
     return match ? themes[Number(match[1])] : undefined;
   }, [selected, themes]);
+  // The user's own themes, offered on each digest so it can be filed into one.
+  const customThemes = useMemo(
+    () => themes.filter(theme => theme.custom),
+    [themes],
+  );
   // Keep the ref loadThemes reads in step with the open theme's signature, so a
   // reload can re-find it by signature without loadThemes depending on state.
   useEffect(() => {
@@ -584,6 +644,7 @@ export default function HomeScreen(): React.JSX.Element {
             <ThemesList
               themes={themes}
               onOpen={index => onSelectTab(`theme-${index}`)}
+              onCreate={onCreateCustomTheme}
             />
           ) : (
             <Page
@@ -601,6 +662,8 @@ export default function HomeScreen(): React.JSX.Element {
               onPinTheme={onPinTheme}
               onMergeTheme={onMergeTheme}
               onUnmergeTheme={onUnmergeTheme}
+              onRenameCustomTheme={onRenameCustomTheme}
+              onDeleteCustomTheme={onDeleteCustomTheme}
               scope={scope}
               onToggleScope={() =>
                 setScope(s => (s === 'theme' ? 'all' : 'theme'))
@@ -637,6 +700,10 @@ export default function HomeScreen(): React.JSX.Element {
             onRelated={setRelated}
             onOpenSource={onOpenSource}
             onOpenDigest={setDetail}
+            customThemes={customThemes}
+            onAddToCustomTheme={onAddToCustomTheme}
+            onRemoveFromCustomTheme={onRemoveFromCustomTheme}
+            onCreateCustomThemeWith={onCreateCustomThemeWith}
           />
         </View>
       ) : null}
@@ -670,6 +737,8 @@ function Page({
   onPinTheme,
   onMergeTheme,
   onUnmergeTheme,
+  onRenameCustomTheme,
+  onDeleteCustomTheme,
   scope,
   onToggleScope,
   recent,
@@ -689,6 +758,8 @@ function Page({
   onPinTheme: (signature: string, pin: boolean) => void;
   onMergeTheme: (a: string, b: string) => void;
   onUnmergeTheme: (signature: string) => void;
+  onRenameCustomTheme: (id: string, name: string) => void;
+  onDeleteCustomTheme: (id: string) => void;
   scope: 'theme' | 'all';
   onToggleScope: () => void;
   recent: string[];
@@ -815,7 +886,11 @@ function Page({
               <Pressable
                 testID="superdigest-theme-save"
                 onPress={() => {
-                  onRenameTheme(theme.signature, draft);
+                  if (theme.custom) {
+                    onRenameCustomTheme(theme.signature, draft);
+                  } else {
+                    onRenameTheme(theme.signature, draft);
+                  }
                   setEditing(false);
                 }}>
                 <Text style={styles.themeAction}>Save</Text>
@@ -851,6 +926,22 @@ function Page({
                 <Text style={styles.themeAction}>Cancel</Text>
               </Pressable>
             </ScrollView>
+          ) : theme.custom ? (
+            <>
+              <Pressable
+                testID="superdigest-theme-rename"
+                onPress={() => {
+                  setDraft(theme.label);
+                  setEditing(true);
+                }}>
+                <Text style={styles.themeAction}>Rename</Text>
+              </Pressable>
+              <Pressable
+                testID="superdigest-theme-delete"
+                onPress={() => onDeleteCustomTheme(theme.signature)}>
+                <Text style={styles.themeAction}>Delete</Text>
+              </Pressable>
+            </>
           ) : (
             <>
               <Pressable

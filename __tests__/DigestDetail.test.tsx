@@ -8,7 +8,7 @@ import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import DigestDetail from '../src/ui/DigestDetail';
 import {makeDigest, textOf} from './helpers/render';
-import type {Neighbour} from '../src/native/engine';
+import type {Neighbour, Theme} from '../src/native/engine';
 
 beforeEach(() => {
   mockRelated.mockReset().mockResolvedValue([]);
@@ -33,6 +33,10 @@ async function render(props: Partial<React.ComponentProps<typeof DigestDetail>>)
         onRelated={props.onRelated ?? jest.fn()}
         onOpenSource={props.onOpenSource ?? jest.fn()}
         onOpenDigest={props.onOpenDigest ?? jest.fn()}
+        customThemes={props.customThemes ?? []}
+        onAddToCustomTheme={props.onAddToCustomTheme ?? jest.fn()}
+        onRemoveFromCustomTheme={props.onRemoveFromCustomTheme ?? jest.fn()}
+        onCreateCustomThemeWith={props.onCreateCustomThemeWith ?? jest.fn()}
       />,
     );
   });
@@ -134,4 +138,95 @@ test('the controls fire their callbacks', async () => {
   expect(onClose).toHaveBeenCalled();
   expect(onRelated).toHaveBeenCalledWith(digest);
   expect(onOpenSource).toHaveBeenCalledWith(digest);
+});
+
+function customTheme(overrides: Partial<Theme>): Theme {
+  return {
+    label: 'My theme',
+    signature: 'custom-a',
+    pinned: false,
+    merged: false,
+    custom: true,
+    keywords: [],
+    summary: '',
+    members: [],
+    ...overrides,
+  };
+}
+
+test('offers the custom themes, marks the one it is in, and toggles membership', async () => {
+  const digest = makeDigest({id: '1', text: 'deep work'});
+  const inIt = customTheme({
+    label: 'Filed',
+    signature: 'custom-a',
+    members: [makeDigest({id: '1'})],
+  });
+  const other = customTheme({label: 'Elsewhere', signature: 'custom-b'});
+  const onAddToCustomTheme = jest.fn();
+  const onRemoveFromCustomTheme = jest.fn();
+  const renderer = await render({
+    digest,
+    customThemes: [inIt, other],
+    onAddToCustomTheme,
+    onRemoveFromCustomTheme,
+  });
+
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('Filed');
+  expect(content).toContain('Elsewhere');
+  // The theme the idea is in reads as on.
+  expect(content).toContain('✓ Filed');
+
+  // Tapping an off theme files the idea into it.
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-detail-theme-custom-b'})
+      .props.onPress();
+  });
+  expect(onAddToCustomTheme).toHaveBeenCalledWith('custom-b', '1');
+
+  // Tapping the on theme takes it back out.
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-detail-theme-custom-a'})
+      .props.onPress();
+  });
+  expect(onRemoveFromCustomTheme).toHaveBeenCalledWith('custom-a', '1');
+});
+
+test('creates a new theme with the idea in it, ignoring a blank name', async () => {
+  const digest = makeDigest({id: '1', text: 'deep work'});
+  const onCreateCustomThemeWith = jest.fn();
+  const renderer = await render({digest, onCreateCustomThemeWith});
+
+  // A blank name creates nothing but still closes the field.
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-detail-theme-new'})
+      .props.onPress();
+  });
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-detail-theme-new-save'})
+      .props.onPress();
+  });
+  expect(onCreateCustomThemeWith).not.toHaveBeenCalled();
+
+  // A real name creates the theme with this digest in it.
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-detail-theme-new'})
+      .props.onPress();
+  });
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-detail-theme-new-name'})
+      .props.onChangeText('  Reading  ');
+  });
+  await act(async () => {
+    renderer.root
+      .findByProps({testID: 'superdigest-detail-theme-new-save'})
+      .props.onPress();
+  });
+  expect(onCreateCustomThemeWith).toHaveBeenCalledWith('Reading', '1');
 });

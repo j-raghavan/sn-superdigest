@@ -23,6 +23,7 @@ function theme(label: string, times: number[]): Theme {
     signature: label,
     pinned: false,
     merged: false,
+    custom: false,
   };
 }
 

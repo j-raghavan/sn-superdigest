@@ -36,6 +36,7 @@ class SuperDigestEngineModule(
     init {
         restore(File(reactApplicationContext.filesDir, LINKS_FILE)) { engine.links.load(it) }
         restore(File(reactApplicationContext.filesDir, THEMES_FILE)) { engine.themeChoices.load(it) }
+        restore(File(reactApplicationContext.filesDir, CUSTOM_FILE)) { engine.customThemes.load(it) }
         restore(File(reactApplicationContext.filesDir, AMBIGUOUS_FILE)) { engine.ambiguousBaseIds.load(it) }
         engine.setProgressListener(
             ProgressListener { progress ->
@@ -179,6 +180,11 @@ class SuperDigestEngineModule(
         } catch (ignored: IOException) {
             temp.delete()
         }
+    }
+
+    /** Writes the custom themes to the plugin's private storage, so they survive a restart. */
+    private fun persistCustomThemes() {
+        File(reactApplicationContext.filesDir, CUSTOM_FILE).writeText(engine.customThemes.toJson())
     }
 
     override fun getName(): String = NAME
@@ -350,6 +356,64 @@ class SuperDigestEngineModule(
         promise.resolve(null)
     }
 
+    /** Creates a custom theme named [name], persists it, and resolves its new id. */
+    @ReactMethod
+    fun createCustomTheme(
+        name: String,
+        promise: Promise,
+    ) {
+        val id = engine.createCustomTheme(name)
+        persistCustomThemes()
+        promise.resolve(id)
+    }
+
+    /** Renames the custom theme [id], persists it, and resolves. */
+    @ReactMethod
+    fun renameCustomTheme(
+        id: String,
+        name: String,
+        promise: Promise,
+    ) {
+        engine.renameCustomTheme(id, name)
+        persistCustomThemes()
+        promise.resolve(null)
+    }
+
+    /** Deletes the custom theme [id], persists it, and resolves. */
+    @ReactMethod
+    fun deleteCustomTheme(
+        id: String,
+        promise: Promise,
+    ) {
+        engine.deleteCustomTheme(id)
+        persistCustomThemes()
+        promise.resolve(null)
+    }
+
+    /** Adds digest [digestId] to custom theme [id], persists it, and resolves. */
+    @ReactMethod
+    fun addToCustomTheme(
+        id: String,
+        digestId: String,
+        promise: Promise,
+    ) {
+        engine.addToCustomTheme(id, digestId)
+        persistCustomThemes()
+        promise.resolve(null)
+    }
+
+    /** Removes digest [digestId] from custom theme [id], persists it, and resolves. */
+    @ReactMethod
+    fun removeFromCustomTheme(
+        id: String,
+        digestId: String,
+        promise: Promise,
+    ) {
+        engine.removeFromCustomTheme(id, digestId)
+        persistCustomThemes()
+        promise.resolve(null)
+    }
+
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
     @ReactMethod
     fun themeGraph(promise: Promise) {
@@ -471,6 +535,7 @@ class SuperDigestEngineModule(
         private const val TRACE_TAG = "SUPERDIGEST"
         private const val LINKS_FILE = "link-decisions.json"
         private const val THEMES_FILE = "theme-decisions.json"
+        private const val CUSTOM_FILE = "custom-themes.json"
         private const val AMBIGUOUS_FILE = "ambiguous-ids.json"
         private const val CLUSTERS_FILE = "cluster-snapshot.json"
         private const val HELP_FILE = "help-seen"

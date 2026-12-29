@@ -136,12 +136,15 @@ class ThemeDecisions {
 
 /**
  * A theme as the UI sees it: the cluster (its label already the custom name when
- * renamed), its stable signature (for rename/pin/merge), whether it is pinned,
- * and whether it is a merge of two or more themes (so the UI can offer Unmerge).
+ * renamed), its stable signature (for rename/pin/merge, or the custom theme's id
+ * when [custom]), whether it is pinned, whether it is a merge of two or more themes
+ * (so the UI can offer Unmerge), and whether it is a theme the user created
+ * themselves (so the UI offers the custom-theme actions rather than rename/pin/merge).
  */
 data class ThemeView(
     val cluster: Cluster,
     val signature: String,
     val pinned: Boolean,
     val merged: Boolean,
+    val custom: Boolean,
 )

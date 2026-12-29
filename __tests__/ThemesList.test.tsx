@@ -10,6 +10,7 @@ function theme(overrides: Partial<Theme>): Theme {
     signature: 'sig-focus',
     pinned: false,
     merged: false,
+    custom: false,
     keywords: ['focus'],
     summary: 'deep work is valuable',
     members: [makeDigest({id: '1'})],
@@ -17,11 +18,11 @@ function theme(overrides: Partial<Theme>): Theme {
   };
 }
 
-function render(themes: Theme[], onOpen = jest.fn()) {
+function render(themes: Theme[], onOpen = jest.fn(), onCreate = jest.fn()) {
   let renderer: ReactTestRenderer.ReactTestRenderer;
   act(() => {
     renderer = ReactTestRenderer.create(
-      <ThemesList themes={themes} onOpen={onOpen} />,
+      <ThemesList themes={themes} onOpen={onOpen} onCreate={onCreate} />,
     );
   });
   return renderer!;
@@ -107,5 +108,61 @@ test('says so when nothing matches the filter', () => {
   // The list is gone while nothing matches.
   expect(
     renderer.root.findAllByProps({testID: 'superdigest-themes'}),
+  ).toHaveLength(0);
+});
+
+test('marks a custom theme as custom', () => {
+  const renderer = render([
+    theme({label: 'My theme', signature: 'custom-1', custom: true}),
+  ]);
+  expect(textOf(renderer.toJSON())).toContain('Custom');
+});
+
+test('creates a theme from the name field, and cancel abandons it', () => {
+  const onCreate = jest.fn();
+  const renderer = render([theme({label: 'Focus'})], jest.fn(), onCreate);
+
+  // Reveal the name field, type a name, and create.
+  act(() => {
+    renderer.root.findByProps({testID: 'superdigest-theme-new'}).props.onPress();
+  });
+  act(() => {
+    renderer.root
+      .findByProps({testID: 'superdigest-theme-new-name'})
+      .props.onChangeText('  Reading list  ');
+  });
+  act(() => {
+    renderer.root
+      .findByProps({testID: 'superdigest-theme-new-save'})
+      .props.onPress();
+  });
+  // The name is trimmed, and the field closes back to the button.
+  expect(onCreate).toHaveBeenCalledWith('Reading list');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-new-name'}),
+  ).toHaveLength(0);
+
+  // A blank name does not create a theme.
+  act(() => {
+    renderer.root.findByProps({testID: 'superdigest-theme-new'}).props.onPress();
+  });
+  act(() => {
+    renderer.root
+      .findByProps({testID: 'superdigest-theme-new-save'})
+      .props.onPress();
+  });
+  expect(onCreate).toHaveBeenCalledTimes(1);
+
+  // Cancel abandons the field.
+  act(() => {
+    renderer.root.findByProps({testID: 'superdigest-theme-new'}).props.onPress();
+  });
+  act(() => {
+    renderer.root
+      .findByProps({testID: 'superdigest-theme-new-cancel'})
+      .props.onPress();
+  });
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-new-name'}),
   ).toHaveLength(0);
 });

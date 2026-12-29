@@ -17,11 +17,15 @@ import {COLORS, SPACE} from './theme';
 export default function ThemesList({
   themes,
   onOpen,
+  onCreate,
 }: {
   themes: Theme[];
   onOpen: (index: number) => void;
+  onCreate: (name: string) => void;
 }): React.JSX.Element {
   const [filter, setFilter] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState('');
   const query = filter.trim().toLowerCase();
   // Keep each theme's original index so opening a filtered row still maps back
   // to themes[index], which is how a theme page is selected.
@@ -59,6 +63,48 @@ export default function ThemesList({
           </Pressable>
         ) : null}
       </View>
+      {creating ? (
+        <View style={styles.createRow}>
+          <TextInput
+            testID="superdigest-theme-new-name"
+            style={styles.createInput}
+            placeholder="New theme name"
+            placeholderTextColor={COLORS.muted}
+            value={draft}
+            onChangeText={setDraft}
+            autoFocus
+          />
+          <Pressable
+            testID="superdigest-theme-new-save"
+            style={styles.createAction}
+            onPress={() => {
+              const name = draft.trim();
+              if (name !== '') {
+                onCreate(name);
+              }
+              setDraft('');
+              setCreating(false);
+            }}>
+            <Text style={styles.clearText}>Create</Text>
+          </Pressable>
+          <Pressable
+            testID="superdigest-theme-new-cancel"
+            style={styles.createAction}
+            onPress={() => {
+              setDraft('');
+              setCreating(false);
+            }}>
+            <Text style={styles.clearText}>Cancel</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          testID="superdigest-theme-new"
+          style={styles.createButton}
+          onPress={() => setCreating(true)}>
+          <Text style={styles.createText}>+ New theme</Text>
+        </Pressable>
+      )}
       <Text style={styles.count}>{countLabel(rows.length, 'theme')}</Text>
       {rows.length === 0 ? (
         <View style={styles.empty}>
@@ -83,6 +129,9 @@ export default function ThemesList({
                 <Text style={styles.rowTitle} numberOfLines={1}>
                   {item.theme.label || 'Theme'}
                 </Text>
+                {item.theme.custom ? (
+                  <Text style={styles.custom}>Custom</Text>
+                ) : null}
                 {item.theme.pinned ? (
                   <Text style={styles.pinned}>Pinned</Text>
                 ) : null}
@@ -123,6 +172,35 @@ const styles = StyleSheet.create({
   },
   clear: {marginLeft: SPACE.md, paddingVertical: SPACE.sm},
   clearText: {fontSize: 15, color: COLORS.ink, fontWeight: '600'},
+  createButton: {
+    marginHorizontal: SPACE.lg,
+    marginTop: SPACE.md,
+    paddingVertical: SPACE.sm,
+  },
+  createText: {fontSize: 15, color: COLORS.ink, fontWeight: '600'},
+  createRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: SPACE.lg,
+    marginTop: SPACE.md,
+  },
+  createInput: {
+    flex: 1,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderWidth: 1,
+    borderColor: COLORS.hair,
+    borderRadius: 8,
+    fontSize: 16,
+    color: COLORS.ink,
+  },
+  createAction: {marginLeft: SPACE.md, paddingVertical: SPACE.sm},
+  custom: {
+    marginLeft: SPACE.md,
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
   count: {
     paddingHorizontal: SPACE.lg,
     paddingTop: SPACE.md,

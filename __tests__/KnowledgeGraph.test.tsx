@@ -36,6 +36,7 @@ function themeFor(label: string, ids: string[]): Theme {
     signature: label,
     pinned: false,
     merged: false,
+    custom: false,
   };
 }
 
