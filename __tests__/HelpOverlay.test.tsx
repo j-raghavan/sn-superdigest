@@ -72,22 +72,22 @@ test.each([
 test('steps forward and back through the carousel', async () => {
   const renderer = await render();
   // Starts on the first step, with no way back yet.
-  expect(progress(renderer)).toBe('1 / 9');
+  expect(progress(renderer)).toBe('1 / 11');
   expect(has(renderer, 'superdigest-help-next')).toBe(true);
   expect(has(renderer, 'superdigest-help-done')).toBe(false);
 
   await tap(renderer, 'superdigest-help-next');
-  expect(progress(renderer)).toBe('2 / 9');
+  expect(progress(renderer)).toBe('2 / 11');
   await tap(renderer, 'superdigest-help-back');
-  expect(progress(renderer)).toBe('1 / 9');
+  expect(progress(renderer)).toBe('1 / 11');
 });
 
 test('the last step shows Got it, which closes it', async () => {
   const renderer = await render();
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     await tap(renderer, 'superdigest-help-next');
   }
-  expect(progress(renderer)).toBe('9 / 9');
+  expect(progress(renderer)).toBe('11 / 11');
   expect(has(renderer, 'superdigest-help-next')).toBe(false);
   await tap(renderer, 'superdigest-help-done');
   expect(mockClose).toHaveBeenCalled();
@@ -108,9 +108,9 @@ test('Skip closes the tour and is hidden on the last step', async () => {
   expect(mockClose).toHaveBeenCalled();
 
   // On the last step there is nothing left to skip, so only Got it remains.
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     await tap(renderer, 'superdigest-help-next');
   }
-  expect(progress(renderer)).toBe('9 / 9');
+  expect(progress(renderer)).toBe('11 / 11');
   expect(has(renderer, 'superdigest-help-skip')).toBe(false);
 });

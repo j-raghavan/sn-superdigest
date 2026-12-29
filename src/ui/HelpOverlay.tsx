@@ -13,8 +13,9 @@ import {COLORS, RADIUS, SPACE} from './theme';
 // browse screen with a short title and a line on what it does and what to do
 // with it (assets/help/tour-NN.png, drawn by scripts/draw_tour.py over a real
 // screenshot in the sn-canvas style), so the app is introduced a step at a time
-// rather than all at once. The last slide is the whole annotated map
-// (scripts/draw_overview.py) as a recap. The tour opens on its own the first
+// rather than all at once. Two slides near the end cover making your own themes
+// and saving a search as one (scripts/draw_whatsnew.py). The last slide is the
+// whole annotated map (scripts/draw_overview.py) as a recap. The tour opens on its own the first
 // time SuperDigest is used after an install (see HomeScreen) and from More >
 // Help any time after. Images rather than drawn-in-code, so each label sits
 // exactly on the control it names.
@@ -27,6 +28,8 @@ const SLIDES = [
   require('../../assets/help/tour-06.png'),
   require('../../assets/help/tour-07.png'),
   require('../../assets/help/tour-08.png'),
+  require('../../assets/help/whatsnew-01.png'),
+  require('../../assets/help/whatsnew-02.png'),
   require('../../assets/help/overview-1.png'),
 ];
 
