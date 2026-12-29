@@ -60,12 +60,21 @@ export type Cluster = {
 };
 
 // A theme as the UI shows it: a cluster with a stable signature (for rename,
-// pin and merge, so a choice survives reclustering), whether the user has pinned
-// it, and whether it is a merge of two or more themes.
+// pin and merge, so a choice survives reclustering, or the custom theme's id when
+// custom), whether the user has pinned it, whether it is a merge of two or more
+// themes, and whether it is a theme the user created themselves (its members are
+// the digests they assigned, and its signature is the custom theme's id). A custom
+// theme with a non-empty query is a saved-search theme: its members are the live
+// matches of that query, and the query is the only thing empty for every other theme.
 export type Theme = Cluster & {
   signature: string;
   pinned: boolean;
   merged: boolean;
+  custom: boolean;
+  query: string;
+  // The digest ids excluded from a saved-search theme (empty for every other
+  // theme), so the UI can offer to add an excluded digest back.
+  excludedIds: string[];
 };
 
 // A theme placed on the knowledge map: position and radius are 0..1.
@@ -138,6 +147,13 @@ type SuperDigestEngineNative = {
   pinTheme(signature: string, pin: boolean): Promise<void>;
   mergeThemes(a: string, b: string): Promise<void>;
   unmergeTheme(signature: string): Promise<void>;
+  createCustomTheme(name: string): Promise<string>;
+  createCustomThemeWith(name: string, digestId: string): Promise<string>;
+  createSearchTheme(name: string, query: string): Promise<string>;
+  renameCustomTheme(id: string, name: string): Promise<void>;
+  deleteCustomTheme(id: string): Promise<void>;
+  addToCustomTheme(id: string, digestId: string): Promise<void>;
+  removeFromCustomTheme(id: string, digestId: string): Promise<void>;
   export(asMarkdown: boolean): Promise<string>;
 };
 
@@ -197,6 +213,28 @@ export const engine = {
   // Break up a merged theme back into its parts.
   unmergeTheme: (signature: string): Promise<void> =>
     native.unmergeTheme(signature),
+  // Create a theme the user fills themselves; resolves its new stable id.
+  createCustomTheme: (name: string): Promise<string> =>
+    native.createCustomTheme(name),
+
+  // Create a theme and file a digest into it in one atomic save.
+  createCustomThemeWith: (name: string, digestId: string): Promise<string> =>
+    native.createCustomThemeWith(name, digestId),
+
+  createSearchTheme: (name: string, query: string): Promise<string> =>
+    native.createSearchTheme(name, query),
+  // Rename a custom theme.
+  renameCustomTheme: (id: string, name: string): Promise<void> =>
+    native.renameCustomTheme(id, name),
+  // Delete a custom theme; its members fall back to their automatic themes.
+  deleteCustomTheme: (id: string): Promise<void> =>
+    native.deleteCustomTheme(id),
+  // Add a digest to a custom theme, taking it out of any other custom theme.
+  addToCustomTheme: (id: string, digestId: string): Promise<void> =>
+    native.addToCustomTheme(id, digestId),
+  // Remove a digest from a custom theme; it returns to its automatic theme.
+  removeFromCustomTheme: (id: string, digestId: string): Promise<void> =>
+    native.removeFromCustomTheme(id, digestId),
   // Confirm a suggested link, so it is kept and pinned in future suggestions.
   approveLink: (a: string, b: string): Promise<void> =>
     native.decideLink(a, b, true),

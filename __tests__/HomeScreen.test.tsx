@@ -12,6 +12,13 @@ const mockRenameTheme = jest.fn();
 const mockPinTheme = jest.fn();
 const mockMergeThemes = jest.fn();
 const mockUnmergeTheme = jest.fn();
+const mockCreateCustomTheme = jest.fn();
+const mockCreateCustomThemeWith = jest.fn();
+const mockCreateSearchTheme = jest.fn();
+const mockRenameCustomTheme = jest.fn();
+const mockDeleteCustomTheme = jest.fn();
+const mockAddToCustomTheme = jest.fn();
+const mockRemoveFromCustomTheme = jest.fn();
 const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
 const mockHelpSeen = jest.fn();
@@ -49,6 +56,18 @@ jest.mock('../src/native/engine', () => ({
     pinTheme: (signature: string, pin: boolean) => mockPinTheme(signature, pin),
     mergeThemes: (a: string, b: string) => mockMergeThemes(a, b),
     unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
+    createCustomTheme: (name: string) => mockCreateCustomTheme(name),
+    createCustomThemeWith: (name: string, digestId: string) =>
+      mockCreateCustomThemeWith(name, digestId),
+    createSearchTheme: (name: string, query: string) =>
+      mockCreateSearchTheme(name, query),
+    renameCustomTheme: (id: string, name: string) =>
+      mockRenameCustomTheme(id, name),
+    deleteCustomTheme: (id: string) => mockDeleteCustomTheme(id),
+    addToCustomTheme: (id: string, digestId: string) =>
+      mockAddToCustomTheme(id, digestId),
+    removeFromCustomTheme: (id: string, digestId: string) =>
+      mockRemoveFromCustomTheme(id, digestId),
     exportDigests: (asMarkdown: boolean) => mockExport(asMarkdown),
     exportResearch: () => mockExportResearch(),
     helpSeen: (dir: string | null) => mockHelpSeen(dir),
@@ -80,6 +99,13 @@ beforeEach(() => {
   mockPinTheme.mockReset().mockResolvedValue(undefined);
   mockMergeThemes.mockReset().mockResolvedValue(undefined);
   mockUnmergeTheme.mockReset().mockResolvedValue(undefined);
+  mockCreateCustomTheme.mockReset().mockResolvedValue('custom-1');
+  mockCreateCustomThemeWith.mockReset().mockResolvedValue('custom-1');
+  mockCreateSearchTheme.mockReset().mockResolvedValue('custom-s');
+  mockRenameCustomTheme.mockReset().mockResolvedValue(undefined);
+  mockDeleteCustomTheme.mockReset().mockResolvedValue(undefined);
+  mockAddToCustomTheme.mockReset().mockResolvedValue(undefined);
+  mockRemoveFromCustomTheme.mockReset().mockResolvedValue(undefined);
   mockExport.mockReset().mockResolvedValue('/sdcard/export/superdigest-export.md');
   mockExportResearch
     .mockReset()
@@ -927,6 +953,9 @@ test('the map charts a theme timeline, and a bar opens that theme', async () => 
       signature: 'focus',
       pinned: false,
       merged: false,
+      custom: false,
+      query: '',
+      excludedIds: [],
     },
     {
       label: 'Health',
@@ -942,6 +971,9 @@ test('the map charts a theme timeline, and a bar opens that theme', async () => 
       signature: 'health',
       pinned: false,
       merged: false,
+      custom: false,
+      query: '',
+      excludedIds: [],
     },
   ]);
 
@@ -1028,6 +1060,9 @@ function themeFixture(overrides: Record<string, unknown>) {
     signature: 'sig-focus',
     pinned: false,
     merged: false,
+    custom: false,
+    query: '',
+    excludedIds: [],
     keywords: ['focus'],
     summary: 'deep work is valuable',
     members: [makeDigest({id: '1', text: 'deep work is valuable'})],
@@ -1131,6 +1166,9 @@ test('merging a theme folds in another, then the merged theme can be unmerged', 
     label: 'Focus + Garden',
     signature: 'sig-focus',
     merged: true,
+    custom: false,
+    query: '',
+    excludedIds: [],
   });
   mockThemes
     .mockResolvedValueOnce([focus, garden])
@@ -1277,4 +1315,642 @@ test('rapid typing searches once after the debounce, not per keystroke', async (
 
   expect(mockSearch).toHaveBeenCalledTimes(1);
   expect(mockSearch).toHaveBeenCalledWith('fox');
+});
+
+test('creating a custom theme from the index opens it with custom controls', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  const custom = themeFixture({
+    label: 'Reading list',
+    signature: 'custom-1',
+    custom: true,
+    query: '',
+    excludedIds: [],
+    members: [],
+  });
+  mockThemes
+    .mockResolvedValueOnce([]) // initial load on mount
+    .mockResolvedValue([custom]); // after the theme is created
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-themes');
+
+  await tap(renderer, 'superdigest-theme-new');
+  await setText(renderer, 'superdigest-theme-new-name', 'Reading list');
+  await tap(renderer, 'superdigest-theme-new-save');
+  expect(mockCreateCustomTheme).toHaveBeenCalledWith('Reading list');
+
+  // The new theme opens, offering Delete (custom) and not Pin or Merge.
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('Reading list');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-delete'}),
+  ).not.toHaveLength(0);
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-pin'}),
+  ).toHaveLength(0);
+});
+
+test('a custom theme can be renamed and deleted from its page', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  const custom = themeFixture({
+    label: 'Reading list',
+    signature: 'custom-1',
+    custom: true,
+    query: '',
+    excludedIds: [],
+  });
+  mockThemes.mockResolvedValue([custom]);
+
+  const renderer = await render();
+  await openTheme(renderer);
+
+  // Rename routes to the custom-theme rename, keyed by the theme's id.
+  await tap(renderer, 'superdigest-theme-rename');
+  await setText(renderer, 'superdigest-theme-name', 'Later');
+  await tap(renderer, 'superdigest-theme-save');
+  expect(mockRenameCustomTheme).toHaveBeenCalledWith('custom-1', 'Later');
+  expect(mockRenameTheme).not.toHaveBeenCalled();
+
+  // Delete removes it and falls back to the Themes index.
+  mockThemes.mockResolvedValue([]);
+  await tap(renderer, 'superdigest-theme-delete');
+  expect(mockDeleteCustomTheme).toHaveBeenCalledWith('custom-1');
+});
+
+test('a digest detail files an idea into a custom theme it is not yet in', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockRelated.mockResolvedValue([]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Reading list',
+      signature: 'custom-1',
+      custom: true,
+      query: '',
+      excludedIds: [],
+      members: [],
+    }),
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-card-1');
+
+  await tap(renderer, 'superdigest-detail-theme-custom-1');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-1', '1');
+  expect(mockRemoveFromCustomTheme).not.toHaveBeenCalled();
+});
+
+test('a digest detail takes an idea out of the custom theme it is in', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockRelated.mockResolvedValue([]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Reading list',
+      signature: 'custom-1',
+      custom: true,
+      query: '',
+      excludedIds: [],
+      members: [makeDigest({id: '1', text: 'deep work is valuable'})],
+    }),
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-card-1');
+
+  await tap(renderer, 'superdigest-detail-theme-custom-1');
+  expect(mockRemoveFromCustomTheme).toHaveBeenCalledWith('custom-1', '1');
+  expect(mockAddToCustomTheme).not.toHaveBeenCalled();
+});
+
+test('a digest detail can create a new theme with the idea already in it', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockRelated.mockResolvedValue([]);
+  mockThemes.mockResolvedValue([]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-card-1');
+
+  await tap(renderer, 'superdigest-detail-theme-new');
+  await setText(renderer, 'superdigest-detail-theme-new-name', 'Reading');
+  await tap(renderer, 'superdigest-detail-theme-new-save');
+  // One atomic bridge call creates the theme with the idea already in it, so a
+  // failed save cannot leave an orphan empty theme behind.
+  expect(mockCreateCustomThemeWith).toHaveBeenCalledWith('Reading', '1');
+  expect(mockCreateCustomTheme).not.toHaveBeenCalled();
+  expect(mockAddToCustomTheme).not.toHaveBeenCalled();
+});
+
+test('the merge picker offers only automatic themes, never a custom one', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({}), // automatic: sig-focus
+    themeFixture({label: 'Garden', signature: 'sig-garden'}), // automatic
+    themeFixture({label: 'Reading', signature: 'custom-1', custom: true}),
+  ]);
+
+  const renderer = await render();
+  await openTheme(renderer); // opens the automatic sig-focus theme
+
+  await tap(renderer, 'superdigest-theme-merge');
+  // The other automatic theme is a destination; the custom theme is not.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-merge-sig-garden'}),
+  ).not.toHaveLength(0);
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-merge-custom-1'}),
+  ).toHaveLength(0);
+});
+
+test('an automatic theme beside only a custom theme offers no merge target', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({}), // automatic
+    themeFixture({label: 'Reading', signature: 'custom-1', custom: true}),
+  ]);
+
+  const renderer = await render();
+  await openTheme(renderer);
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-merge'}),
+  ).toHaveLength(0);
+});
+
+test('a membership edit keeps the user on the theme open behind the detail when the order changes', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: 'm1', text: 'alpha one'}),
+    makeDigest({id: 'm2', text: 'beta two'}),
+    makeDigest({id: 'm3', text: 'beta three'}),
+  ]);
+  mockRelated.mockResolvedValue([]);
+  const beta2 = themeFixture({
+    label: 'Beta',
+    signature: 'custom-b',
+    custom: true,
+    query: '',
+    excludedIds: [],
+    members: [
+      makeDigest({id: 'm2', text: 'beta two'}),
+      makeDigest({id: 'm3', text: 'beta three'}),
+    ],
+  });
+  const alpha1 = themeFixture({
+    label: 'Alpha',
+    signature: 'custom-a',
+    custom: true,
+    query: '',
+    excludedIds: [],
+    members: [makeDigest({id: 'm1', text: 'alpha one'})],
+  });
+  // After the edit the sizes swap, so the themes reorder: Beta is no longer first.
+  const alpha2 = themeFixture({
+    label: 'Alpha',
+    signature: 'custom-a',
+    custom: true,
+    query: '',
+    excludedIds: [],
+    members: [
+      makeDigest({id: 'm1', text: 'alpha one'}),
+      makeDigest({id: 'm2', text: 'beta two'}),
+    ],
+  });
+  const beta1 = themeFixture({
+    label: 'Beta',
+    signature: 'custom-b',
+    custom: true,
+    query: '',
+    excludedIds: [],
+    members: [makeDigest({id: 'm3', text: 'beta three'})],
+  });
+  mockThemes
+    .mockResolvedValueOnce([beta2, alpha1]) // mount: Beta first (bigger)
+    .mockResolvedValue([alpha2, beta1]); // after the move: Alpha first
+
+  const renderer = await render();
+  await openTheme(renderer, 0); // Beta, at theme-0
+
+  // Open a Beta member and move it into Alpha.
+  await tap(renderer, 'superdigest-card-m2');
+  await tap(renderer, 'superdigest-detail-theme-custom-a');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-a', 'm2');
+
+  // Closing the detail still shows Beta (re-found by signature), not Alpha, even
+  // though Beta is now at theme-1.
+  await tap(renderer, 'superdigest-detail-back');
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('Beta');
+  expect(content).toContain('beta three');
+  expect(content).not.toContain('alpha one');
+});
+
+test('moving the last member out of an automatic theme falls back to the index, not a wrong theme', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: 'm1', text: 'focus member'})]);
+  mockRelated.mockResolvedValue([]);
+  const focus = themeFixture({
+    label: 'Focus',
+    signature: 'sig-focus',
+    members: [makeDigest({id: 'm1', text: 'focus member'})],
+  });
+  const emptyReading = themeFixture({
+    label: 'Reading',
+    signature: 'custom-1',
+    custom: true,
+    query: '',
+    excludedIds: [],
+    members: [],
+  });
+  const filledReading = themeFixture({
+    label: 'Reading',
+    signature: 'custom-1',
+    custom: true,
+    query: '',
+    excludedIds: [],
+    members: [makeDigest({id: 'm1', text: 'focus member'})],
+  });
+  mockThemes
+    // Mount: the custom theme sorts first, so Focus is at theme-1.
+    .mockResolvedValueOnce([emptyReading, focus])
+    // After the move the now-empty automatic Focus is gone.
+    .mockResolvedValue([filledReading]);
+
+  const renderer = await render();
+  await openTheme(renderer, 1); // the automatic Focus theme
+
+  // File its only member into the custom theme, emptying Focus.
+  await tap(renderer, 'superdigest-card-m1');
+  await tap(renderer, 'superdigest-detail-theme-custom-1');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-1', 'm1');
+
+  // Focus is gone, so closing the detail lands on the Themes index, not a stale
+  // theme-1 that would now point elsewhere.
+  await tap(renderer, 'superdigest-detail-back');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-filter'}),
+  ).not.toHaveLength(0);
+});
+
+test('a search can be saved as a theme, which clears the search and opens it', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'gardening and soil'}), score: 1},
+  ]);
+  const saved = themeFixture({
+    label: 'Gardens',
+    signature: 'custom-s',
+    custom: true,
+    query: 'gardening',
+    excludedIds: [],
+    members: [makeDigest({id: '1', text: 'gardening and soil'})],
+  });
+  mockThemes
+    .mockResolvedValueOnce([]) // mount
+    .mockResolvedValue([saved]); // after the saved search is created
+
+  const renderer = await render();
+  await type(renderer, 'gardening');
+
+  // The save box opens, takes a name, and creates the saved-search theme.
+  await tap(renderer, 'superdigest-save-search');
+  await setText(renderer, 'superdigest-save-search-name', 'Gardens');
+  await tap(renderer, 'superdigest-save-search-save');
+  expect(mockCreateSearchTheme).toHaveBeenCalledWith('Gardens', 'gardening');
+
+  // The search box is cleared and the new theme is open.
+  const content = textOf(renderer.toJSON());
+  expect(content).toContain('Gardens');
+  expect(
+    renderer.root.findByProps({testID: 'superdigest-search'}).props.value,
+  ).toBe('');
+});
+
+test('the save-search box can be cancelled without creating a theme', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'gardening and soil'}), score: 1},
+  ]);
+
+  const renderer = await render();
+  await type(renderer, 'gardening');
+  await tap(renderer, 'superdigest-save-search');
+  await tap(renderer, 'superdigest-save-search-cancel');
+  expect(mockCreateSearchTheme).not.toHaveBeenCalled();
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-save-search'}),
+  ).not.toHaveLength(0);
+});
+
+test('a blank saved-search name creates nothing', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'gardening and soil'}), score: 1},
+  ]);
+
+  const renderer = await render();
+  await type(renderer, 'gardening');
+  await tap(renderer, 'superdigest-save-search');
+  await setText(renderer, 'superdigest-save-search-name', '   ');
+  await tap(renderer, 'superdigest-save-search-save');
+  expect(mockCreateSearchTheme).not.toHaveBeenCalled();
+});
+
+test('a double tap on save creates the saved search only once', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'gardening and soil'}), score: 1},
+  ]);
+  // Hold the first save open so the second tap lands while it is still in flight.
+  let release: (id: string) => void = () => {};
+  mockCreateSearchTheme.mockReturnValue(
+    new Promise<string>(resolve => {
+      release = resolve;
+    }),
+  );
+
+  const renderer = await render();
+  await type(renderer, 'gardening');
+  await tap(renderer, 'superdigest-save-search');
+  await setText(renderer, 'superdigest-save-search-name', 'Gardens');
+
+  await tap(renderer, 'superdigest-save-search-save');
+  await tap(renderer, 'superdigest-save-search-save');
+  expect(mockCreateSearchTheme).toHaveBeenCalledTimes(1);
+
+  // Let the held save finish so nothing is left pending.
+  await act(async () => {
+    release('custom-s');
+  });
+});
+
+test('a long press on a card opens the theme picker and files the idea in', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Reading list',
+      signature: 'custom-1',
+      custom: true,
+      query: '',
+      excludedIds: [],
+      members: [],
+    }),
+  ]);
+
+  const renderer = await render();
+  // Long-press the browse card to open the quick picker.
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onLongPress();
+  });
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-picker'}),
+  ).not.toHaveLength(0);
+
+  await tap(renderer, 'superdigest-picker-theme-custom-1');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-1', '1');
+
+  // Done closes the picker.
+  await tap(renderer, 'superdigest-picker-done');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-picker'}),
+  ).toHaveLength(0);
+});
+
+test('tapping the picker backdrop closes it without a change', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Reading list',
+      signature: 'custom-1',
+      custom: true,
+      query: '',
+      excludedIds: [],
+      members: [],
+    }),
+  ]);
+
+  const renderer = await render();
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onLongPress();
+  });
+  await tap(renderer, 'superdigest-picker-backdrop');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-picker'}),
+  ).toHaveLength(0);
+  expect(mockAddToCustomTheme).not.toHaveBeenCalled();
+});
+
+test('a saved-search chip shows on a matching digest and excluding it removes the match', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockRelated.mockResolvedValue([]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Gardens',
+      signature: 'custom-s',
+      custom: true,
+      query: 'gardening',
+      excludedIds: [],
+      members: [makeDigest({id: '1', text: 'gardening and soil'})],
+    }),
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-card-1');
+
+  // The digest matches the saved search, so its chip is shown; tapping it
+  // excludes the digest (a remove, routed to the saved-search exclusion).
+  await tap(renderer, 'superdigest-detail-theme-custom-s');
+  expect(mockRemoveFromCustomTheme).toHaveBeenCalledWith('custom-s', '1');
+  expect(mockAddToCustomTheme).not.toHaveBeenCalled();
+});
+
+test('a saved-search theme the digest does not match offers no chip to add it', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockRelated.mockResolvedValue([]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Gardens',
+      signature: 'custom-s',
+      custom: true,
+      query: 'gardening',
+      excludedIds: [],
+      members: [], // this digest is not a match
+    }),
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-card-1');
+  // A saved-search theme is query-defined, so there is no chip to hand-add to it.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-detail-theme-custom-s'}),
+  ).toHaveLength(0);
+});
+
+test('creating a custom theme that does not come back falls to the Themes index', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work'})]);
+  mockThemes
+    .mockResolvedValueOnce([]) // mount
+    .mockResolvedValue([]); // the new theme does not appear in the reload
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-tab-themes');
+  await tap(renderer, 'superdigest-theme-new');
+  await setText(renderer, 'superdigest-theme-new-name', 'Reading');
+  await tap(renderer, 'superdigest-theme-new-save');
+
+  // With nothing to open, it stays on the Themes index rather than a wrong page.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-filter'}),
+  ).not.toHaveLength(0);
+});
+
+test('a saved search that does not come back falls to the Themes index', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'gardening and soil'}), score: 1},
+  ]);
+  mockThemes
+    .mockResolvedValueOnce([]) // mount
+    .mockResolvedValue([]); // the saved search does not appear in the reload
+
+  const renderer = await render();
+  await type(renderer, 'gardening');
+  await tap(renderer, 'superdigest-save-search');
+  await setText(renderer, 'superdigest-save-search-name', 'Gardens');
+  await tap(renderer, 'superdigest-save-search-save');
+
+  expect(mockCreateSearchTheme).toHaveBeenCalledWith('Gardens', 'gardening');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-theme-filter'}),
+  ).not.toHaveLength(0);
+});
+
+test('a custom theme with no name shows a chip labelled "Theme"', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: '',
+      signature: 'custom-1',
+      custom: true,
+      query: '',
+      excludedIds: [],
+      members: [],
+    }),
+  ]);
+
+  const renderer = await render();
+  await act(async () => {
+    renderer.root.findByProps({testID: 'superdigest-card-1'}).props.onLongPress();
+  });
+  // A nameless theme still renders its chip, falling back to the "Theme" label.
+  expect(
+    renderer.root.findAllByProps({
+      testID: 'superdigest-picker-theme-custom-1',
+    }),
+  ).not.toHaveLength(0);
+  expect(textOf(renderer.toJSON())).toContain('Theme');
+});
+
+test('a failed theme save shows a notice rather than a silent change', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'deep work is valuable'})]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Reading',
+      signature: 'custom-1',
+      custom: true,
+      query: '',
+      excludedIds: [],
+      members: [],
+    }),
+  ]);
+  // The bridge rejects (and rolls back) when the atomic write fails.
+  mockDeleteCustomTheme
+    .mockReset()
+    .mockRejectedValue(new Error('E_PERSIST_CUSTOM_THEMES'));
+
+  const renderer = await render();
+  await openTheme(renderer);
+  await tap(renderer, 'superdigest-theme-delete');
+
+  expect(textOf(renderer.toJSON())).toContain("Couldn't save your themes");
+});
+
+test('an excluded saved-search digest can be added back from the detail', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockRelated.mockResolvedValue([]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Gardens',
+      signature: 'custom-s',
+      custom: true,
+      query: 'gardening',
+      members: [], // excluded, so not a current match
+      excludedIds: ['1'],
+    }),
+  ]);
+
+  const renderer = await render();
+  await tap(renderer, 'superdigest-card-1');
+
+  // The excluded digest still shows the saved-search chip; tapping it adds it back
+  // (a no-op exclusion is cleared), rather than there being no way to undo.
+  await tap(renderer, 'superdigest-detail-theme-custom-s');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-s', '1');
+  expect(mockRemoveFromCustomTheme).not.toHaveBeenCalled();
+});
+
+test('Save as theme is offered only when the search spans all digests', async () => {
+  mockAll.mockResolvedValue([
+    makeDigest({id: 'in', text: 'alpha inside'}),
+    makeDigest({id: 'out', text: 'alpha outside'}),
+  ]);
+  mockThemes.mockResolvedValue([
+    themeFixture({
+      label: 'Focus',
+      signature: 'sig-focus',
+      members: [makeDigest({id: 'in', text: 'alpha inside'})],
+    }),
+  ]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: 'in', text: 'alpha inside'}), score: 1},
+    {digest: makeDigest({id: 'out', text: 'alpha outside'}), score: 1},
+  ]);
+
+  const renderer = await render();
+  await openTheme(renderer); // open the automatic Focus theme
+  await type(renderer, 'alpha');
+
+  // All-themes scope (the default): what is shown is every match, so Save is safe.
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-save-search'}),
+  ).not.toHaveLength(0);
+
+  // Narrowed to this theme, the shown matches are a subset a bare query cannot
+  // reproduce, so Save is withdrawn rather than silently broadening the theme.
+  await tap(renderer, 'superdigest-search-scope');
+  expect(
+    renderer.root.findAllByProps({testID: 'superdigest-save-search'}),
+  ).toHaveLength(0);
+});
+
+test('a failed saved-search save keeps the query and name for a retry', async () => {
+  mockAll.mockResolvedValue([makeDigest({id: '1', text: 'gardening and soil'})]);
+  mockSearch.mockResolvedValue([
+    {digest: makeDigest({id: '1', text: 'gardening and soil'}), score: 1},
+  ]);
+  mockCreateSearchTheme
+    .mockReset()
+    .mockRejectedValue(new Error('E_PERSIST_CUSTOM_THEMES'));
+
+  const renderer = await render();
+  await type(renderer, 'gardening');
+  await tap(renderer, 'superdigest-save-search');
+  await setText(renderer, 'superdigest-save-search-name', 'Gardens');
+  await tap(renderer, 'superdigest-save-search-save');
+
+  // The failure is shown, and nothing is thrown away: the query still stands, its
+  // results are still on screen, and the name box stays open holding "Gardens".
+  expect(textOf(renderer.toJSON())).toContain("Couldn't save your themes");
+  expect(
+    renderer.root.findByProps({testID: 'superdigest-search'}).props.value,
+  ).toBe('gardening');
+  const nameBox = renderer.root.findByProps({
+    testID: 'superdigest-save-search-name',
+  });
+  expect(nameBox.props.value).toBe('Gardens');
 });

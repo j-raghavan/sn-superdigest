@@ -1,8 +1,9 @@
 import React, {useEffect, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {Digest, Neighbour, engine} from '../native/engine';
+import {Digest, Neighbour, Theme, engine} from '../native/engine';
 import {leadLine, relationReasons, sourceLabel} from '../domain/relations';
 import BinderRings from './BinderRings';
+import ThemeChips from './ThemeChips';
 import {COLORS, RADIUS, SPACE} from './theme';
 
 const TOP_RELATED = 3;
@@ -17,12 +18,23 @@ export default function DigestDetail({
   onRelated,
   onOpenSource,
   onOpenDigest,
+  customThemes,
+  onAddToCustomTheme,
+  onRemoveFromCustomTheme,
+  onCreateCustomThemeWith,
 }: {
   digest: Digest;
   onClose: () => void;
   onRelated: (digest: Digest) => void;
   onOpenSource: (digest: Digest) => void;
   onOpenDigest: (digest: Digest) => void;
+  // The user's own themes, so this idea can be filed into them. A digest may be in
+  // several manual themes at once; a saved-search theme shows only when the idea
+  // matches it. The signature of a custom theme is its id.
+  customThemes: Theme[];
+  onAddToCustomTheme: (themeId: string, digestId: string) => void;
+  onRemoveFromCustomTheme: (themeId: string, digestId: string) => void;
+  onCreateCustomThemeWith: (name: string, digestId: string) => void;
 }): React.JSX.Element {
   const annotations = digest.comment.trim();
   const [related, setRelated] = useState<Neighbour[]>([]);
@@ -59,6 +71,16 @@ export default function DigestDetail({
         <Text style={styles.sectionBody}>
           {annotations !== '' ? annotations : 'No annotations'}
         </Text>
+
+        <Text style={styles.sectionLabel}>Themes</Text>
+        <ThemeChips
+          prefix="superdigest-detail"
+          customThemes={customThemes}
+          digestId={digest.id}
+          onAdd={onAddToCustomTheme}
+          onRemove={onRemoveFromCustomTheme}
+          onCreateWith={onCreateCustomThemeWith}
+        />
 
         <Text style={styles.sectionLabel}>Related ideas</Text>
         {related.length === 0 ? (

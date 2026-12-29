@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     transform: [{rotate: '-90deg'}],
   },
-  label: {fontSize: 16, color: COLORS.ink, letterSpacing: 0.5},
+  label: {fontSize: 18, fontWeight: '600', color: COLORS.ink, letterSpacing: 0.5},
   labelSelected: {color: COLORS.paper, fontWeight: '700'},
-  count: {marginLeft: SPACE.sm, fontSize: 14, color: COLORS.muted},
+  count: {marginLeft: SPACE.sm, fontSize: 16, color: COLORS.ink},
 });

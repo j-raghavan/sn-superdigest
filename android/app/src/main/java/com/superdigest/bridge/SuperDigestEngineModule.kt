@@ -7,6 +7,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import com.superdigest.engine.AtomicWrite
 import com.superdigest.engine.BackupFormatException
 import com.superdigest.engine.DigestEngine
 import com.superdigest.engine.ProgressListener
@@ -36,6 +37,7 @@ class SuperDigestEngineModule(
     init {
         restore(File(reactApplicationContext.filesDir, LINKS_FILE)) { engine.links.load(it) }
         restore(File(reactApplicationContext.filesDir, THEMES_FILE)) { engine.themeChoices.load(it) }
+        restore(File(reactApplicationContext.filesDir, CUSTOM_FILE)) { engine.customThemes.load(it) }
         restore(File(reactApplicationContext.filesDir, AMBIGUOUS_FILE)) { engine.ambiguousBaseIds.load(it) }
         engine.setProgressListener(
             ProgressListener { progress ->
@@ -178,6 +180,35 @@ class SuperDigestEngineModule(
             }
         } catch (ignored: IOException) {
             temp.delete()
+        }
+    }
+
+    /**
+     * Writes the custom themes to the plugin's private storage so they survive a
+     * restart, atomically (a temp file renamed over the target) so an interrupted
+     * write never truncates the live file and wipes the collection. Returns whether
+     * the save reached disk: unlike the best-effort cluster and ambiguous-id saves,
+     * a custom-theme edit is the user's own data, so the caller rejects the bridge
+     * call on a false rather than losing the edit silently.
+     */
+    private fun persistCustomThemes(json: String): Boolean = AtomicWrite.write(File(reactApplicationContext.filesDir, CUSTOM_FILE), json)
+
+    /**
+     * Run [mutate] on the custom themes and persist the result atomically. On a
+     * failed write the store is rolled back ([CustomThemes.saveOrRollback]) and the
+     * promise is rejected, so a failed edit is undone rather than left in memory to
+     * ride out on a later successful save, and the UI can tell the user nothing was
+     * saved.
+     */
+    private fun saveCustomThemes(
+        promise: Promise,
+        mutate: () -> Any?,
+    ) {
+        val result = engine.customThemes.saveOrRollback(::persistCustomThemes, mutate)
+        if (result.saved) {
+            promise.resolve(result.value)
+        } else {
+            promise.reject("E_PERSIST_CUSTOM_THEMES", "Could not save the custom themes")
         }
     }
 
@@ -350,6 +381,90 @@ class SuperDigestEngineModule(
         promise.resolve(null)
     }
 
+    /** Creates a custom theme named [name], persists it, and resolves its new id. */
+    @ReactMethod
+    fun createCustomTheme(
+        name: String,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) { engine.createCustomTheme(name) }
+    }
+
+    /**
+     * Creates a manual theme named [name] with [digestId] already in it as one
+     * atomic save, persists it, and resolves the new id. One write, so a failed save
+     * leaves neither the theme nor its first member behind.
+     */
+    @ReactMethod
+    fun createCustomThemeWith(
+        name: String,
+        digestId: String,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) { engine.createCustomThemeWith(name, digestId) }
+    }
+
+    /** Creates a saved-search theme named [name] for [query], persists it, and resolves its id. */
+    @ReactMethod
+    fun createSearchTheme(
+        name: String,
+        query: String,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) { engine.createSearchTheme(name, query) }
+    }
+
+    /** Renames the custom theme [id], persists it, and resolves. */
+    @ReactMethod
+    fun renameCustomTheme(
+        id: String,
+        name: String,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) {
+            engine.renameCustomTheme(id, name)
+            null
+        }
+    }
+
+    /** Deletes the custom theme [id], persists it, and resolves. */
+    @ReactMethod
+    fun deleteCustomTheme(
+        id: String,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) {
+            engine.deleteCustomTheme(id)
+            null
+        }
+    }
+
+    /** Adds digest [digestId] to custom theme [id], persists it, and resolves. */
+    @ReactMethod
+    fun addToCustomTheme(
+        id: String,
+        digestId: String,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) {
+            engine.addToCustomTheme(id, digestId)
+            null
+        }
+    }
+
+    /** Removes digest [digestId] from custom theme [id], persists it, and resolves. */
+    @ReactMethod
+    fun removeFromCustomTheme(
+        id: String,
+        digestId: String,
+        promise: Promise,
+    ) {
+        saveCustomThemes(promise) {
+            engine.removeFromCustomTheme(id, digestId)
+            null
+        }
+    }
+
     /** Resolves the knowledge graph: themes and the cross-theme connections between them. */
     @ReactMethod
     fun themeGraph(promise: Promise) {
@@ -471,6 +586,7 @@ class SuperDigestEngineModule(
         private const val TRACE_TAG = "SUPERDIGEST"
         private const val LINKS_FILE = "link-decisions.json"
         private const val THEMES_FILE = "theme-decisions.json"
+        private const val CUSTOM_FILE = "custom-themes.json"
         private const val AMBIGUOUS_FILE = "ambiguous-ids.json"
         private const val CLUSTERS_FILE = "cluster-snapshot.json"
         private const val HELP_FILE = "help-seen"

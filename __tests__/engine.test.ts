@@ -32,6 +32,18 @@ jest.mock('react-native', () => ({
       pinTheme: (signature: string, pin: boolean) => mockPinTheme(signature, pin),
       mergeThemes: (a: string, b: string) => mockMergeThemes(a, b),
       unmergeTheme: (signature: string) => mockUnmergeTheme(signature),
+      createCustomTheme: (name: string) => mockCreateCustomTheme(name),
+      createCustomThemeWith: (name: string, digestId: string) =>
+        mockCreateCustomThemeWith(name, digestId),
+      createSearchTheme: (name: string, query: string) =>
+        mockCreateSearchTheme(name, query),
+      renameCustomTheme: (id: string, name: string) =>
+        mockRenameCustomTheme(id, name),
+      deleteCustomTheme: (id: string) => mockDeleteCustomTheme(id),
+      addToCustomTheme: (id: string, digestId: string) =>
+        mockAddToCustomTheme(id, digestId),
+      removeFromCustomTheme: (id: string, digestId: string) =>
+        mockRemoveFromCustomTheme(id, digestId),
       export: (asMarkdown: boolean) => mockExport(asMarkdown),
       exportResearch: () => mockExportResearch(),
       helpSeen: (dir: string | null) => mockHelpSeen(dir),
@@ -56,6 +68,13 @@ const mockRenameTheme = jest.fn();
 const mockPinTheme = jest.fn();
 const mockMergeThemes = jest.fn();
 const mockUnmergeTheme = jest.fn();
+const mockCreateCustomTheme = jest.fn();
+const mockCreateCustomThemeWith = jest.fn();
+const mockCreateSearchTheme = jest.fn();
+const mockRenameCustomTheme = jest.fn();
+const mockDeleteCustomTheme = jest.fn();
+const mockAddToCustomTheme = jest.fn();
+const mockRemoveFromCustomTheme = jest.fn();
 const mockExport = jest.fn();
 const mockExportResearch = jest.fn();
 const mockHelpSeen = jest.fn();
@@ -101,6 +120,13 @@ beforeEach(() => {
     mockPinTheme,
     mockMergeThemes,
     mockUnmergeTheme,
+    mockCreateCustomTheme,
+    mockCreateCustomThemeWith,
+    mockCreateSearchTheme,
+    mockRenameCustomTheme,
+    mockDeleteCustomTheme,
+    mockAddToCustomTheme,
+    mockRemoveFromCustomTheme,
     mockExport,
     mockExportResearch,
     mockHelpSeen,
@@ -205,6 +231,52 @@ test('unmergeTheme forwards the signature', async () => {
 test('themeGraph forwards to the native module', async () => {
   mockThemeGraph.mockResolvedValue({themes: [], links: []});
   await expect(engine.themeGraph()).resolves.toEqual({themes: [], links: []});
+});
+
+test('createCustomTheme forwards the name and returns the new id', async () => {
+  mockCreateCustomTheme.mockResolvedValue('custom-1');
+  await expect(engine.createCustomTheme('Research')).resolves.toBe('custom-1');
+  expect(mockCreateCustomTheme).toHaveBeenCalledWith('Research');
+});
+
+test('createCustomThemeWith forwards the name and digest id and returns the new id', async () => {
+  mockCreateCustomThemeWith.mockResolvedValue('custom-1');
+  await expect(engine.createCustomThemeWith('Reading', 'kb-9')).resolves.toBe(
+    'custom-1',
+  );
+  expect(mockCreateCustomThemeWith).toHaveBeenCalledWith('Reading', 'kb-9');
+});
+
+test('createSearchTheme forwards the name and query and returns the new id', async () => {
+  mockCreateSearchTheme.mockResolvedValue('custom-s');
+  await expect(engine.createSearchTheme('Gardens', 'gardening')).resolves.toBe(
+    'custom-s',
+  );
+  expect(mockCreateSearchTheme).toHaveBeenCalledWith('Gardens', 'gardening');
+});
+
+test('renameCustomTheme forwards the id and name', async () => {
+  mockRenameCustomTheme.mockResolvedValue(undefined);
+  await engine.renameCustomTheme('custom-1', 'New');
+  expect(mockRenameCustomTheme).toHaveBeenCalledWith('custom-1', 'New');
+});
+
+test('deleteCustomTheme forwards the id', async () => {
+  mockDeleteCustomTheme.mockResolvedValue(undefined);
+  await engine.deleteCustomTheme('custom-1');
+  expect(mockDeleteCustomTheme).toHaveBeenCalledWith('custom-1');
+});
+
+test('addToCustomTheme forwards the theme and digest ids', async () => {
+  mockAddToCustomTheme.mockResolvedValue(undefined);
+  await engine.addToCustomTheme('custom-1', 'kb-9');
+  expect(mockAddToCustomTheme).toHaveBeenCalledWith('custom-1', 'kb-9');
+});
+
+test('removeFromCustomTheme forwards the theme and digest ids', async () => {
+  mockRemoveFromCustomTheme.mockResolvedValue(undefined);
+  await engine.removeFromCustomTheme('custom-1', 'kb-9');
+  expect(mockRemoveFromCustomTheme).toHaveBeenCalledWith('custom-1', 'kb-9');
 });
 
 test('approveLink decides the link as confirmed', async () => {
