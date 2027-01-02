@@ -84,6 +84,48 @@ class ThemeDecisions {
     /** The representative of [signature]'s merge group (the smallest signature), or [signature]. */
     fun rootOf(signature: String): String = groupContaining(signature)?.minOrNull() ?: signature
 
+    /**
+     * Re-key every choice after themes changed signature ([moves], old to new), and
+     * return whether anything changed. A choice already made under a new signature is
+     * kept over one moved onto it.
+     */
+    fun move(moves: Map<String, String>): Boolean {
+        val before = toJson()
+        val rootNames = merges.associate { it.min() to names[it.min()] }
+        val rootPins = merges.associate { it.min() to (it.min() in pinned) }
+        for ((old, new) in moves) {
+            names.remove(old)?.let { names.putIfAbsent(new, it) }
+            if (pinned.remove(old)) pinned.add(new)
+        }
+        for (group in merges) {
+            val oldRoot = group.min()
+            val moved = group.map { moves[it] ?: it }
+            group.clear()
+            group.addAll(moved)
+            val newRoot = group.min()
+            val follower = moves[oldRoot] ?: oldRoot
+            if (newRoot != follower) {
+                moveRoot(follower, newRoot, rootNames[oldRoot], rootPins.getValue(oldRoot))
+            }
+        }
+        return toJson() != before
+    }
+
+    // A merged theme's own name and pin sit under its group's smallest signature. When a
+    // different part becomes the smallest, they go with the group, replacing whatever
+    // that part had from before the merge, so the theme looks exactly as it did.
+    private fun moveRoot(
+        from: String,
+        to: String,
+        name: String?,
+        pin: Boolean,
+    ) {
+        names.remove(from)
+        pinned.remove(from)
+        rename(to, name.orEmpty())
+        pin(to, pin)
+    }
+
     private fun groupContaining(signature: String): MutableSet<String>? = merges.firstOrNull { signature in it }
 
     fun toJson(): String {

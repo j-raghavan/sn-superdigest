@@ -64,6 +64,10 @@ class DigestSimilarity(
             postings.filterValues { it.size * 2 > digests.size }.keys
         }
 
+    private val fillerIsListed: Boolean by lazy {
+        DiscoveryTerms.fillerShare(digests.map { it.discoveryText() }) >= LISTED_FILLER_SHARE
+    }
+
     private fun buildIdentityIndex(): Map<Digest, Int> {
         val map = IdentityHashMap<Digest, Int>(digests.size)
         digests.forEachIndexed { index, digest -> map.putIfAbsent(digest, index) }
@@ -105,7 +109,7 @@ class DigestSimilarity(
         val termCounts =
             digests.map { digest ->
                 val counts = HashMap<String, Int>()
-                for (term in Tokenizer.tokenize(digest.discoveryText())) {
+                for (term in DiscoveryTerms.of(digest.discoveryText())) {
                     counts[term] = (counts[term] ?: 0) + 1
                 }
                 for (term in counts.keys) {
@@ -120,6 +124,24 @@ class DigestSimilarity(
                 vector[term] = termFrequency * idf
             }
             vector
+        }
+    }
+
+    /**
+     * The generic terms that are just as common outside [members], so they cannot say
+     * what sets that theme apart. A backstop for a collection in a language with no
+     * filler list, where "się" or "och" would otherwise win on sheer frequency. Empty
+     * when the collection's language has one: its filler is already gone, and a frequent
+     * word is a real one. A term frequent only because the theme itself is most
+     * of the collection is not one of them: in a collection about a single subject, the
+     * subject's own word still belongs in the name.
+     */
+    internal fun commonBeyond(members: List<Digest>): Set<String> {
+        val inside = members.mapTo(HashSet()) { positionOf(it) }
+        val outside = digests.size - inside.size
+        if (outside < GENERIC_MIN_CORPUS || fillerIsListed) return emptySet()
+        return genericTerms.filterTo(HashSet()) { term ->
+            postings.getValue(term).count { it !in inside } * 2 > outside
         }
     }
 
@@ -227,5 +249,9 @@ class DigestSimilarity(
         // digests" is not yet a meaningful signal in a handful of passages, and
         // gating would only hide the few connections such a collection has.
         private const val GENERIC_MIN_CORPUS = 5
+
+        // Filler is about two words in five of ordinary prose. A language with no list
+        // still matches a few by chance ("to" and "na" in Polish), well below this.
+        private const val LISTED_FILLER_SHARE = 0.2
     }
 }

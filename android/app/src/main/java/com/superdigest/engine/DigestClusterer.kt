@@ -11,6 +11,9 @@ data class Cluster(
     val members: List<Digest>,
 )
 
+/** What identifies a theme to the user's choices ([ThemeDecisions]): its keywords, not its name or position. */
+internal fun Cluster.signature(): String = keywords.joinToString("\u0000")
+
 /**
  * Clusters digests into themes by community detection over the similarity graph.
  * Each digest is joined to its most similar neighbours (a k-nearest-neighbour
@@ -134,12 +137,13 @@ class DigestClusterer(
                 weightByTerm[term] = (weightByTerm[term] ?: 0.0) + weight
             }
         }
-        val keywords =
-            cleanKeywords(
-                weightByTerm.entries
-                    .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
-                    .map { it.key },
-            )
+        val ranked =
+            weightByTerm.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
+                .map { it.key }
+        val common = similarity.commonBeyond(members)
+        // Common words stay only when the theme has nothing else to be known by.
+        val keywords = cleanKeywords(ranked.filterNot { it in common }).ifEmpty { cleanKeywords(ranked) }
         // The theme's name, with known acronyms kept upper-cased ("AI", not "Ai").
         // A recurring key phrase ("dimensionality reduction") reads better than
         // the top single words, so prefer one when the members share it; else fall
@@ -147,7 +151,7 @@ class DigestClusterer(
         // terms has neither; name it "Unclassified" rather than leave it blank, so
         // the UI never forces a weak label onto digests that do not really cohere.
         val keywordLabel = keywords.take(LABEL_KEYWORDS).joinToString(" · ") { Acronyms.display(it) }
-        val phrase = KeyPhrases.topPhrase(members.map { it.discoveryText() })
+        val phrase = KeyPhrases.topPhrase(members.map { it.discoveryText() }, common)
         val label =
             when {
                 phrase != null -> phrase.split(" ").joinToString(" ") { Acronyms.display(it) }

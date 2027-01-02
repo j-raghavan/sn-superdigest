@@ -92,22 +92,21 @@ class SuperDigestEngineModule(
      * Reinstalls the themes saved by the last run when they still match the
      * current digests, so a relaunch skips the clustering rebuild (the dominant
      * cost of a load). A snapshot that no longer matches, or one left corrupt by a
-     * power loss, is rejected and deleted so the next themes() call rebuilds and
-     * resaves. Called right after a load, when the current digests are known.
+     * power loss, is rejected, and the next themes() call rebuilds and overwrites it.
+     * The rejected file is left in place until then: it is what the user's renames and
+     * pins are carried over from, so losing it to an early exit would lose them.
+     * Called right after a load, when the current digests are known.
      * Returns true when a matching snapshot was reused (so clustering is skipped),
      * false when there was none or it was rejected.
      */
     private fun restoreClusterSnapshot(): Boolean {
         val file = File(reactApplicationContext.filesDir, CLUSTERS_FILE)
         if (!file.exists()) return false
-        val ok =
-            try {
-                engine.restoreClusters(file.readText())
-            } catch (ignored: IOException) {
-                false
-            }
-        if (!ok) file.delete()
-        return ok
+        return try {
+            engine.restoreClusters(file.readText())
+        } catch (ignored: IOException) {
+            false
+        }
     }
 
     /**
@@ -143,10 +142,12 @@ class SuperDigestEngineModule(
      * over the snapshot, so a reader never sees a half-written file, and marks the
      * clusters persisted only once that succeeds, so a failed write leaves the
      * computed clusters in memory and is retried rather than silently lost. Never
-     * fails the call: the only cost of a failure is a rebuild next launch.
+     * fails the call: the only cost of a failure is a rebuild next launch. Theme
+     * choices that moved with the new clusters are saved first, and the old snapshot is
+     * kept when that fails, so the move can be worked out again.
      */
     private fun persistClusters() {
-        if (!engine.clustersNeedPersist()) return
+        if (!persistMovedThemeChoices() || !engine.clustersNeedPersist()) return
         val file = File(reactApplicationContext.filesDir, CLUSTERS_FILE)
         val temp = File(reactApplicationContext.filesDir, "$CLUSTERS_FILE.tmp")
         try {
@@ -159,6 +160,14 @@ class SuperDigestEngineModule(
         } catch (ignored: IOException) {
             temp.delete()
         }
+    }
+
+    /** Saves the theme choices if a reclustering re-keyed them; false only when the write failed. */
+    private fun persistMovedThemeChoices(): Boolean {
+        if (!engine.themeChoicesNeedPersist()) return true
+        val saved = AtomicWrite.write(File(reactApplicationContext.filesDir, THEMES_FILE), engine.themeChoices.toJson())
+        if (saved) engine.markThemeChoicesPersisted()
+        return saved
     }
 
     /**

@@ -156,10 +156,16 @@ object Tokenizer {
             "yourselves",
         )
 
-    fun tokenize(text: String): List<String> =
+    fun tokenize(text: String): List<String> = words(text).filterNot { isStopWord(it) }
+
+    /** Whether [word] is one of the English stop words [tokenize] drops. */
+    internal fun isStopWord(word: String): Boolean = word in STOP_WORDS
+
+    /** Every word of [text] as [tokenize] splits it, stop words included, so a passage's language can be read. */
+    internal fun words(text: String): List<String> =
         HYPHEN_BREAK
             .replace(text) { "${it.groupValues[1]}${it.groupValues[2]}" }
             .lowercase()
             .split(NON_WORD)
-            .filter { it.length >= MIN_LENGTH && it !in STOP_WORDS }
+            .filter { it.length >= MIN_LENGTH }
 }
