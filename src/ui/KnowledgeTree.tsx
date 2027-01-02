@@ -171,7 +171,7 @@ type Model = {
 function buildModel(
   themes: Cluster[],
   expanded: Set<string>,
-  focusId: string,
+  requestedFocus: string,
 ): Model {
   const root = buildStructure(themes, expanded);
 
@@ -190,9 +190,13 @@ function buildModel(
   };
   walk(root, null, 0);
 
+  // The focused theme can leave the map (the reader lowered how many are shown,
+  // or a reload dropped it). Fall back to the root, since the zoom needs a focus
+  // that was actually laid out.
+  const focusId = requestedFocus in depthOf ? requestedFocus : ROOT;
   const ancestors = ancestorsOf(focusId, parentOf);
-  const focusChildren = new Set(childIdsOf[focusId] ?? []);
-  const focusDepth = depthOf[focusId] ?? 0;
+  const focusChildren = new Set(childIdsOf[focusId]);
+  const focusDepth = depthOf[focusId];
 
   const boxes: Record<string, Box> = {};
   for (const node of nodes) {
@@ -202,7 +206,7 @@ function buildModel(
 
   const sized = toSized(root, boxes);
   const edges = collectEdges(root);
-  const focusRegion = [focusId, ...(childIdsOf[focusId] ?? [])];
+  const focusRegion = [focusId, ...childIdsOf[focusId]];
   return {sized, nodes, boxes, edges, focusRegion};
 }
 

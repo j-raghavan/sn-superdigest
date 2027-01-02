@@ -11,7 +11,7 @@ jest.mock('../src/native/engine', () => ({
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import KnowledgeGraph from '../src/ui/KnowledgeGraph';
-import {makeDigest, textOf} from './helpers/render';
+import {flatStyle, makeDigest, textOf} from './helpers/render';
 import type {Theme, ThemeGraph, ThemeGraphNode} from '../src/native/engine';
 
 const mockOpenTheme = jest.fn();
@@ -207,4 +207,39 @@ test('ignores a graph that resolves after the view is gone', async () => {
   await act(async () => {
     resolve({themes: [node('AI', 1)], links: []});
   });
+});
+
+test('a limit draws only the first themes and the links between them', async () => {
+  mockThemeGraph.mockResolvedValue({
+    themes: [node('AI', 4), node('Logic', 3), node('Sleep', 2)],
+    links: [
+      {a: 0, b: 1, weight: 2, confirmed: true},
+      {a: 0, b: 2, weight: 1, confirmed: false},
+    ],
+  });
+  let renderer: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      <KnowledgeGraph themes={[]} limit={2} onOpenTheme={mockOpenTheme} />,
+    );
+  });
+  await measure(renderer!, 700, 700);
+
+  const has = (testID: string) => renderer.root.findAllByProps({testID}).length > 0;
+  expect(has('superdigest-graph-theme-1')).toBe(true);
+  expect(has('superdigest-graph-theme-2')).toBe(false);
+  expect(has('superdigest-graph-empty')).toBe(false);
+
+  // The only suggested link reaches the hidden theme, so say that, not "none".
+  await tap(renderer!, 'superdigest-graph-filter-suggested');
+  expect(textOf(renderer!.toJSON())).toContain('No connections between the themes shown');
+});
+
+test('draws themes that are all still empty at a real size', async () => {
+  mockThemeGraph.mockResolvedValue({themes: [node('New', 0), node('Later', 0)], links: []});
+  const renderer = await render([themeFor('New', []), themeFor('Later', [])]);
+  await measure(renderer, 700, 700);
+  const style = flatStyle(renderer.root.findByProps({testID: 'superdigest-graph-theme-0'}).props.style);
+  expect(style.width).toBe(60);
+  expect(Number.isFinite(style.left)).toBe(true);
 });

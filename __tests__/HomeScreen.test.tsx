@@ -2294,3 +2294,116 @@ test('a failed saved-search save keeps the query and name for a retry', async ()
   });
   expect(nameBox.props.value).toBe('Gardens');
 });
+
+describe('the Themes shown slider', () => {
+  const makeThemes = (count: number) =>
+    Array.from({length: count}, (_, i) =>
+      themeFixture({
+        label: `Theme ${i}`,
+        signature: `s${i}`,
+        members: [makeDigest({id: `${i}`, text: `passage ${i}`})],
+      }),
+    );
+  const graphOf = (count: number) => ({
+    themes: Array.from({length: count}, (_, i) => ({
+      label: `Theme ${i}`,
+      size: 1,
+      keywords: [],
+      summary: '',
+    })),
+    links: [],
+  });
+  type Renderer = Awaited<ReturnType<typeof render>>;
+  const has = (renderer: Renderer, testID: string) =>
+    renderer.root.findAllByProps({testID}).length > 0;
+  const layout = (renderer: Renderer, testID: string, width: number) =>
+    act(async () => {
+      renderer.root
+        .findByProps({testID})
+        .props.onLayout({nativeEvent: {layout: {width, height: 900}}});
+    });
+  // The track is one 10pt step per stop plus the 24pt thumb.
+  const slideTo = async (renderer: Renderer, stop: number, total: number) => {
+    await layout(renderer, 'superdigest-theme-slider', (total - 3) * 10 + 24);
+    const x = 12 + (stop - 3) * 10;
+    for (const handler of ['onResponderGrant', 'onResponderRelease']) {
+      await act(async () => {
+        renderer.root
+          .findByProps({testID: 'superdigest-theme-slider'})
+          .props[handler]({nativeEvent: {locationX: x, pageX: 200 + x}});
+      });
+    }
+  };
+
+  beforeEach(() => {
+    mockAll.mockResolvedValue([makeDigest({id: '0', text: 'passage 0'})]);
+  });
+
+  test('is shared by the tree and graph, and steps aside in a drill-down', async () => {
+    mockThemes.mockResolvedValue(makeThemes(20));
+    mockThemeGraph.mockResolvedValue(graphOf(15));
+    const renderer = await render();
+    await tap(renderer, 'superdigest-tab-map');
+    expect(textOf(renderer.toJSON())).toContain('Themes shown: 15 of 15');
+
+    await slideTo(renderer, 5, 15);
+    expect(has(renderer, 'superdigest-tree-t4')).toBe(true);
+    expect(has(renderer, 'superdigest-tree-t5')).toBe(false);
+
+    await tap(renderer, 'superdigest-map-graph');
+    await layout(renderer, 'superdigest-graph-surface', 800);
+    expect(textOf(renderer.toJSON())).toContain('Themes shown: 5 of 15');
+    expect(has(renderer, 'superdigest-graph-theme-4')).toBe(true);
+    expect(has(renderer, 'superdigest-graph-theme-5')).toBe(false);
+
+    await tap(renderer, 'superdigest-graph-theme-0');
+    expect(has(renderer, 'superdigest-theme-slider')).toBe(false);
+    await tap(renderer, 'superdigest-digestgraph-back');
+    expect(textOf(renderer.toJSON())).toContain('Themes shown: 5 of 15');
+
+    await tap(renderer, 'superdigest-map-timeline');
+    expect(has(renderer, 'superdigest-theme-slider')).toBe(false);
+    expect(has(renderer, 'superdigest-timeline-19')).toBe(true);
+  });
+
+  test('a refresh with the graph open redraws it to match the count', async () => {
+    mockThemes.mockResolvedValue(makeThemes(6));
+    mockThemeGraph.mockResolvedValue(graphOf(6));
+    const renderer = await render();
+    await tap(renderer, 'superdigest-tab-map');
+    await tap(renderer, 'superdigest-map-graph');
+    await layout(renderer, 'superdigest-graph-surface', 800);
+    expect(has(renderer, 'superdigest-graph-theme-8')).toBe(false);
+
+    mockThemes.mockResolvedValue(makeThemes(9));
+    mockThemeGraph.mockResolvedValue(graphOf(9));
+    await tap(renderer, 'superdigest-more');
+    await tap(renderer, 'superdigest-refresh');
+    expect(textOf(renderer.toJSON())).toContain('Themes shown: 9 of 9');
+    expect(has(renderer, 'superdigest-graph-theme-8')).toBe(true);
+  });
+
+  test('follows the available count until a limit is chosen, then keeps it', async () => {
+    mockThemes.mockResolvedValue(makeThemes(6));
+    const renderer = await render();
+    await tap(renderer, 'superdigest-tab-map');
+    expect(textOf(renderer.toJSON())).toContain('Themes shown: 6 of 6');
+
+    const reload = async (count: number) => {
+      mockThemes.mockResolvedValue(makeThemes(count));
+      await tap(renderer, 'superdigest-more');
+      await tap(renderer, 'superdigest-refresh');
+    };
+    await reload(9);
+    expect(textOf(renderer.toJSON())).toContain('Themes shown: 9 of 9');
+
+    await slideTo(renderer, 4, 9);
+    await reload(12);
+    expect(textOf(renderer.toJSON())).toContain('Themes shown: 4 of 12');
+
+    // Back at the top stop it means "all" again.
+    await slideTo(renderer, 12, 12);
+    await reload(14);
+    expect(textOf(renderer.toJSON())).toContain('Themes shown: 14 of 14');
+  });
+});

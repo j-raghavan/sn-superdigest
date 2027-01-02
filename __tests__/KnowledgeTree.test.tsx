@@ -188,3 +188,31 @@ test('tolerates a focus whose node disappears when the themes change', async () 
   expect(renderer.root.findByProps({testID: 'superdigest-tree-root'})).toBeTruthy();
   expect(renderer.root.findAllByProps({testID: 'superdigest-tree-t0'})).toHaveLength(0);
 });
+
+test('falls back to the root when a measured map loses its focused theme', async () => {
+  const themes = [theme('One', ['1']), theme('Two', ['2']), theme('Three', ['3'])];
+  const renderer = await render(themes);
+  await measure(renderer, 800, 600);
+  await tap(renderer, 'superdigest-tree-t2'); // focus the theme about to be hidden
+
+  await act(async () => {
+    renderer.update(<KnowledgeTree themes={themes.slice(0, 2)} onOpen={mockOpen} />);
+  });
+
+  expect(renderer.root.findAllByProps({testID: 'superdigest-tree-t2'})).toHaveLength(0);
+  // The remaining themes are the readable frontier, at a real zoom.
+  expect(widthOf(renderer, 'superdigest-tree-t0')).toBe(210);
+  expect(Number.isFinite(canvasScale(renderer))).toBe(true);
+});
+
+test('fewer themes zoom in when height is what limits the map', async () => {
+  const themes = Array.from({length: 15}, (_, i) => theme(`T${i}`, [`${i}`]));
+  const renderer = await render(themes);
+  await measure(renderer, 900, 900);
+  const crowded = canvasScale(renderer);
+
+  await act(async () => {
+    renderer.update(<KnowledgeTree themes={themes.slice(0, 5)} onOpen={mockOpen} />);
+  });
+  expect(canvasScale(renderer)).toBeGreaterThan(crowded);
+});

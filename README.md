@@ -79,6 +79,8 @@ its source. The map draws the collection three ways: a tree from a root out to a
 branch per theme, a graph with the themes on spokes and cross-theme links
 (dashed for suggested, solid for confirmed) that you can filter and drill into,
 and a timeline that places a dot for every captured passage along a dated axis.
+When the tree or graph gets crowded, a "Themes shown" slider thins it to an
+overview: my own themes stay first, then pinned ones, then the largest.
 
 <p align="center">
   <img src="docs/screenshots/tour.gif" width="320" alt="Every screen in SuperDigest"><br>

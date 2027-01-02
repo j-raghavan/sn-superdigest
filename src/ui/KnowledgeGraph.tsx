@@ -34,6 +34,9 @@ const EMPTY_HINT: Record<Filter, string> = {
   confirmed: 'No confirmed connections yet. Confirm a suggested link to pin it here.',
   suggested: 'No suggested connections right now.',
 };
+// Shown instead when connections exist but reach a theme the limit leaves out.
+const HIDDEN_HINT =
+  'No connections between the themes shown. Show more themes to see the rest.';
 
 function keep(link: ThemeGraphLink, filter: Filter): boolean {
   if (filter === 'confirmed') {
@@ -47,9 +50,15 @@ function keep(link: ThemeGraphLink, filter: Filter): boolean {
 
 export default function KnowledgeGraph({
   themes,
+  limit = Infinity,
+  header,
   onOpenTheme,
 }: {
   themes: Theme[];
+  // How many of the graph's themes to draw, first ones first. All when omitted.
+  limit?: number;
+  // Drawn above the overview only, so it is out of the way in a drill-down.
+  header?: React.ReactNode;
   onOpenTheme: (index: number) => void;
 }): React.JSX.Element {
   const [graph, setGraph] = useState<ThemeGraph | null>(null);
@@ -67,7 +76,9 @@ export default function KnowledgeGraph({
     return () => {
       active = false;
     };
-  }, []);
+    // Fetched again when the themes change, so a refresh while the graph is open
+    // draws the same themes the slider counts.
+  }, [themes]);
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const {width, height} = event.nativeEvent.layout;
@@ -87,11 +98,15 @@ export default function KnowledgeGraph({
     );
   }
 
-  const links = graph === null ? [] : graph.links.filter(link => keep(link, filter));
+  const nodes = graph === null ? [] : graph.themes.slice(0, limit);
+  const matching = graph === null ? [] : graph.links.filter(link => keep(link, filter));
+  // A link is drawn only when both of its themes are.
+  const links = matching.filter(link => link.a < nodes.length && link.b < nodes.length);
   const ready = graph !== null && graph.themes.length > 0 && size.w > 0 && size.h > 0;
   const showEmptyHint = ready && links.length === 0;
   return (
     <View style={styles.panel} testID="superdigest-graph">
+      {header}
       <View style={styles.bar}>
         <Text style={styles.barTitle}>Knowledge graph</Text>
         <View style={styles.filter}>
@@ -112,11 +127,11 @@ export default function KnowledgeGraph({
         ) : null}
         {graph === null ? <Text style={styles.hint}>Building the graph</Text> : null}
         {ready ? (
-          <GraphBody themes={graph.themes} links={links} size={size} onDrill={setDrill} />
+          <GraphBody themes={nodes} links={links} size={size} onDrill={setDrill} />
         ) : null}
         {showEmptyHint ? (
           <Text style={styles.emptyHint} testID="superdigest-graph-empty">
-            {EMPTY_HINT[filter]}
+            {matching.length > 0 ? HIDDEN_HINT : EMPTY_HINT[filter]}
           </Text>
         ) : null}
       </View>
@@ -143,7 +158,8 @@ function GraphBody({
   const center: Point = {x: size.w / 2, y: size.h / 2};
   const count = themes.length;
   const radius = Math.min(size.w, size.h) / 2 - MAX_NODE / 2 - MARGIN;
-  const largest = Math.max(...themes.map(theme => theme.size));
+  // At least 1: a limit can leave only the user's own themes, all still empty.
+  const largest = Math.max(1, ...themes.map(theme => theme.size));
   const points: Point[] = themes.map((_, index) => {
     const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
     return {x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle)};
