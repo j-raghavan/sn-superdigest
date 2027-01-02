@@ -50,7 +50,7 @@ class DigestEngine {
     // The themes from before the digests changed, or of a saved snapshot that no longer
     // applies, held until the next
     // clustering so the user's renames, pins and merges can follow them.
-    private var outdatedThemes: List<SavedTheme> = emptyList()
+    private var outdatedThemes: SavedThemes? = null
 
     // True once such a move changed the user's theme choices and they are not yet saved.
     private var themeChoicesMoved = false
@@ -207,7 +207,7 @@ class DigestEngine {
         similarity = DigestSimilarity(digests)
         // Removing a digest can shift a theme's keywords too, so its edits follow it here
         // as they do across a relaunch.
-        if (clusterCache.isNotEmpty()) outdatedThemes = clusterCache.map { it.saved() }
+        if (clusterCache.isNotEmpty()) outdatedThemes = SavedThemes(themeChoices.alignedTo, clusterCache.map { it.saved() })
         clusterThreshold = null
         clusterCache = emptyList()
         clustersPersisted = true
@@ -351,8 +351,9 @@ class DigestEngine {
             clusterCache = DigestClusterer(digests, similarity, edgeThreshold, progress).cluster()
             clusterThreshold = edgeThreshold
             clustersPersisted = false
-            if (themeChoices.move(ThemeCarryOver.moves(outdatedThemes, clusterCache))) themeChoicesMoved = true
-            outdatedThemes = emptyList()
+            val moves = ThemeCarryOver.moves(outdatedThemes?.themes.orEmpty(), clusterCache)
+            if (themeChoices.move(moves, outdatedThemes?.key, clusterKey(edgeThreshold))) themeChoicesMoved = true
+            outdatedThemes = null
         }
         return clusterCache
     }
@@ -443,10 +444,12 @@ class DigestEngine {
     ): Boolean {
         val restored = ClusterSnapshot.decode(serialized, clusterKey(edgeThreshold), digests.associateBy { it.id })
         if (restored == null || !coversEveryDigestOnce(restored)) {
-            outdatedThemes = ClusterSnapshot.savedThemes(serialized)
+            // Themes remembered from this session are newer than any on disk.
+            outdatedThemes = outdatedThemes ?: ClusterSnapshot.savedThemes(serialized)
             return false
         }
-        outdatedThemes = emptyList()
+        outdatedThemes = null
+        if (themeChoices.move(emptyMap(), null, clusterKey(edgeThreshold))) themeChoicesMoved = true
         clusterCache = restored
         clusterThreshold = edgeThreshold
         clustersPersisted = true

@@ -41,25 +41,53 @@ class ThemeCarryOverTest {
         val before = listOf(saved("old", "1", "2", "3"))
         assertEquals(mapOf("old" to "new"), ThemeCarryOver.moves(before, listOf(cluster("new", "1", "2", "3", "4"))))
         assertEquals(
-            emptyMap<String, String>(),
+            emptyMap<String, String?>(),
             ThemeCarryOver.moves(listOf(saved("old", "1", "2")), listOf(cluster("a", "1"), cluster("b", "2"))),
         )
     }
 
     @Test
-    fun leavesASignatureThatIsStillInUse() {
+    fun followsTheDigestsEvenWhenAnotherThemeTakesTheOldKeywords() {
         val after = listOf(cluster("old", "3"), cluster("new", "1", "2"))
-        assertEquals(emptyMap<String, String>(), ThemeCarryOver.moves(listOf(saved("old", "1", "2")), after))
+        assertEquals(mapOf("old" to "new"), ThemeCarryOver.moves(listOf(saved("old", "1", "2")), after))
     }
 
     @Test
-    fun skipsSignaturesThatCannotTellThemesApart() {
-        val none = emptyMap<String, String>()
-        // Two old themes under one signature, two new ones, and the empty one of an unnamed theme.
-        assertEquals(none, ThemeCarryOver.moves(listOf(saved("old", "1"), saved("old", "2")), listOf(cluster("new", "1"))))
-        assertEquals(none, ThemeCarryOver.moves(listOf(saved("old", "1")), listOf(cluster("new", "1"), cluster("new", "2"))))
-        assertEquals(none, ThemeCarryOver.moves(listOf(saved("old", "1")), listOf(cluster("", "1"))))
+    fun twoThemesCanTradeKeywords() {
+        val before = listOf(saved("a", "1", "2"), saved("b", "3", "4"))
+        val after = listOf(cluster("b", "1", "2"), cluster("a", "3", "4"))
+        assertEquals(mapOf("a" to "b", "b" to "a"), ThemeCarryOver.moves(before, after))
     }
+
+    @Test
+    fun aSplitThemeDoesNotLeaveItsChoicesToAStranger() {
+        val after = listOf(cluster("x", "1"), cluster("y", "2"), cluster("old", "3"))
+        assertEquals(mapOf("old" to null), ThemeCarryOver.moves(listOf(saved("old", "1", "2")), after))
+        // It keeps them while the theme with its keywords still holds some of its digests,
+        val partly = listOf(cluster("x", "1"), cluster("old", "2", "3", "4"))
+        assertEquals(emptyMap<String, String?>(), ThemeCarryOver.moves(listOf(saved("old", "1", "2")), partly))
+        // and when none of its digests are in this collection at all.
+        assertEquals(emptyMap<String, String?>(), ThemeCarryOver.moves(listOf(saved("old", "8", "9")), after))
+    }
+
+    @Test
+    fun aThemeWhoseKeywordsWereTakenOverLosesItsClaimToThem() {
+        val before = listOf(saved("a", "1", "2", "3"), saved("b", "4", "5"))
+        val after = listOf(cluster("b", "1", "2", "3", "4"), cluster("c", "5"))
+        assertEquals(mapOf("a" to "b", "b" to null), ThemeCarryOver.moves(before, after))
+    }
+
+    @Test
+    fun clustersWithTheSameKeywordsAreFollowedAsTheOneThemeTheyAreShownAs() {
+        val before = listOf(saved("old", "1"), saved("old", "2"))
+        assertEquals(mapOf("old" to "new"), ThemeCarryOver.moves(before, listOf(cluster("new", "1", "2"))))
+        assertEquals(
+            mapOf("old" to "new"),
+            ThemeCarryOver.moves(listOf(saved("old", "1", "2")), listOf(cluster("new", "1"), cluster("new", "2"))),
+        )
+    }
+
+    private fun ThemeDecisions.moveAll(moves: Map<String, String?>): Boolean = move(moves, alignedTo, "next")
 
     @Test
     fun movesNamesAndPins() {
@@ -67,23 +95,51 @@ class ThemeCarryOverTest {
         decisions.rename("old", "Mine")
         decisions.pin("old", true)
         decisions.pin("other", true)
-        assertTrue(decisions.move(mapOf("old" to "new")))
+        assertTrue(decisions.moveAll(mapOf("old" to "new")))
         assertEquals("Mine", decisions.nameOf("new"))
         assertNull(decisions.nameOf("old"))
         assertTrue(decisions.isPinned("new"))
         assertFalse(decisions.isPinned("old"))
         assertTrue(decisions.isPinned("other"))
-        assertFalse(decisions.move(mapOf("unknown" to "x")))
-        assertFalse(decisions.move(emptyMap()))
+        assertFalse(decisions.moveAll(mapOf("unknown" to "x")))
     }
 
     @Test
-    fun aChoiceAlreadyMadeUnderTheNewSignatureWins() {
+    fun theThemesOwnChoicesReplaceOnesLeftUnderItsNewKeywordsLongAgo() {
         val decisions = ThemeDecisions()
-        decisions.rename("old", "Old name")
-        decisions.rename("new", "New name")
-        decisions.move(mapOf("old" to "new"))
-        assertEquals("New name", decisions.nameOf("new"))
+        decisions.rename("old", "Mine")
+        decisions.rename("new", "Left over")
+        decisions.pin("new", true)
+        decisions.moveAll(mapOf("old" to "new"))
+        assertEquals("Mine", decisions.nameOf("new"))
+        assertFalse(decisions.isPinned("new"))
+    }
+
+    @Test
+    fun tradedKeywordsTradeTheirChoicesAndAGoneThemeDropsThem() {
+        val decisions = ThemeDecisions()
+        decisions.rename("a", "A")
+        decisions.rename("b", "B")
+        decisions.pin("b", true)
+        decisions.rename("gone", "Gone")
+        decisions.merge("gone", "stays")
+        decisions.moveAll(mapOf("a" to "b", "b" to "a", "gone" to null))
+        assertEquals("A", decisions.nameOf("b"))
+        assertEquals("B", decisions.nameOf("a"))
+        assertTrue(decisions.isPinned("a"))
+        assertFalse(decisions.isPinned("b"))
+        assertNull(decisions.nameOf("gone"))
+        // One part left is no longer a merge; what remains keeps the name it was shown by.
+        assertNull(decisions.groupOf("stays"))
+        assertEquals("Gone", decisions.nameOf("stays"))
+    }
+
+    @Test
+    fun aMergeWhosePartsAreAllGoneIsGone() {
+        val decisions = ThemeDecisions()
+        decisions.merge("a", "b")
+        decisions.moveAll(mapOf("a" to null, "b" to null))
+        assertNull(decisions.groupOf("a"))
     }
 
     @Test
@@ -94,7 +150,7 @@ class ThemeCarryOverTest {
         decisions.rename("a", "Whole")
         decisions.pin("a", true)
         // "a" was the group's identity; once re-keyed, "c" is.
-        decisions.move(mapOf("a" to "z", "b" to "c"))
+        decisions.moveAll(mapOf("a" to "z", "b" to "c"))
         assertEquals(setOf("c", "z"), decisions.groupOf("z"))
         assertEquals("c", decisions.rootOf("z"))
         assertEquals("Whole", decisions.nameOf("c"))
@@ -109,7 +165,7 @@ class ThemeCarryOverTest {
         named.rename("b", "Part")
         named.merge("a", "b")
         named.rename("a", "Whole")
-        named.move(mapOf("a" to "z"))
+        named.moveAll(mapOf("a" to "z"))
         assertEquals("b", named.rootOf("z"))
         assertEquals("Whole", named.nameOf("b"))
         assertNull(named.nameOf("z"))
@@ -119,19 +175,23 @@ class ThemeCarryOverTest {
         plain.rename("b", "Part")
         plain.pin("b", true)
         plain.merge("a", "b")
-        plain.move(mapOf("a" to "z"))
+        plain.moveAll(mapOf("a" to "z"))
         assertNull(plain.nameOf("b"))
         assertFalse(plain.isPinned("b"))
     }
 
     @Test
-    fun replayingAMoveChangesNothing() {
+    fun aMoveIsNeverAppliedTwice() {
+        // The choices were saved, then the app died before the new clusters were, so the
+        // next launch works the same trade out again from the old ones.
         val decisions = ThemeDecisions()
-        decisions.merge("a", "b")
-        decisions.rename("a", "Whole")
-        val moves = mapOf("a" to "z", "b" to "c")
-        assertTrue(decisions.move(moves))
-        assertFalse(decisions.move(moves))
+        decisions.rename("a", "A")
+        val trade = mapOf("a" to "b", "b" to "a")
+        assertTrue(decisions.move(trade, "before", "after"))
+        val relaunched = ThemeDecisions().apply { load(decisions.toJson()) }
+        assertEquals("after", relaunched.alignedTo)
+        assertFalse(relaunched.move(trade, "before", "after"))
+        assertEquals("A", relaunched.nameOf("b"))
     }
 
     @Test
@@ -160,7 +220,7 @@ class ThemeCarryOverTest {
         decisions.merge("a", "b")
         decisions.merge("x", "y")
         decisions.rename("a", "Whole")
-        decisions.move(mapOf("b" to "c"))
+        decisions.moveAll(mapOf("b" to "c"))
         assertEquals(setOf("a", "c"), decisions.groupOf("c"))
         assertEquals("Whole", decisions.nameOf("a"))
         assertEquals(setOf("x", "y"), decisions.groupOf("x"))
@@ -224,6 +284,33 @@ class ThemeCarryOverTest {
     }
 
     @Test
+    fun anUpgradeShowsTheNameAndPinOnTheSameDigestsWhenTheKeywordsGoToAnotherTheme() {
+        val engine = DigestEngine().apply { load(digests) }
+        // Last version, the memory theme went by the keywords the tomato theme has now.
+        val tomatoKeywords = engine.clusters().single { theme -> theme.members.any { it.id == "3" } }.keywords
+        val snapshot =
+            ClusterSnapshot.encode(
+                "1:1:0.0:previous-version",
+                listOf(Cluster("x", tomatoKeywords, "", digests.take(2)), Cluster("y", listOf("y"), "", digests.drop(2))),
+            )
+        val upgraded = DigestEngine()
+        val signature = tomatoKeywords.joinToString("\u0000")
+        upgraded.themeChoices.rename(signature, "Ma mémoire")
+        upgraded.themeChoices.pin(signature, true)
+        upgraded.load(digests)
+        assertFalse(upgraded.restoreClusters(snapshot))
+
+        val views = upgraded.themeViews()
+
+        val memoryTheme = views.single { view -> view.cluster.members.any { it.id == "1" } }
+        assertEquals("Ma mémoire", memoryTheme.cluster.label)
+        assertTrue(memoryTheme.pinned)
+        val tomatoTheme = views.single { view -> view.cluster.members.any { it.id == "3" } }
+        assertFalse(tomatoTheme.cluster.label == "Ma mémoire")
+        assertFalse(tomatoTheme.pinned)
+    }
+
+    @Test
     fun anUpgradeKeepsAMergedTheme() {
         val engine = DigestEngine()
         engine.themeChoices.merge(memory, tomatoes)
@@ -242,7 +329,6 @@ class ThemeCarryOverTest {
         engine.load(digests)
         assertFalse(engine.restoreClusters("{not json"))
         engine.themeViews()
-        assertFalse(engine.themeChoicesNeedPersist())
         assertEquals("Ma mémoire", engine.themeChoices.nameOf(memory))
     }
 }

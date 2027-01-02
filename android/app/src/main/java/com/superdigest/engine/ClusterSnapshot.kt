@@ -69,11 +69,14 @@ internal object ClusterSnapshot {
     /**
      * The themes in [serialized] whatever its key, by signature and member id only, so
      * the user's choices can be followed into the themes that replace them
-     * ([ThemeCarryOver]). Empty when the text is corrupt.
+     * ([ThemeCarryOver]), and the key they were saved under. Null when the text is corrupt.
      */
-    fun savedThemes(serialized: String): List<SavedTheme> =
-        parse(serialized)?.themes.orEmpty().map { theme ->
-            SavedTheme(theme.keywords.joinToString("\u0000"), theme.members.toSet())
+    fun savedThemes(serialized: String): SavedThemes? =
+        parse(serialized)?.let { snapshot ->
+            SavedThemes(
+                snapshot.key,
+                snapshot.themes.map { SavedTheme(it.keywords.joinToString("\u0000"), it.members.toSet()) },
+            )
         }
 
     private fun parse(serialized: String): Snapshot? =

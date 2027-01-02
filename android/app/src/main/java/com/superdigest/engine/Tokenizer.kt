@@ -18,7 +18,8 @@ object Tokenizer {
     // hyphenated compound ("self-supervised", no space) still splits normally.
     private val HYPHEN_BREAK = Regex("(\\p{L})-\\s+(\\p{L})")
 
-    private val STOP_WORDS =
+    /** The English filler [tokenize] drops. */
+    internal val STOP_WORDS =
         setOf(
             "a",
             "about",
@@ -156,10 +157,7 @@ object Tokenizer {
             "yourselves",
         )
 
-    fun tokenize(text: String): List<String> = words(text).filterNot { isStopWord(it) }
-
-    /** Whether [word] is one of the English stop words [tokenize] drops. */
-    internal fun isStopWord(word: String): Boolean = word in STOP_WORDS
+    fun tokenize(text: String): List<String> = words(text).filterNot { it in STOP_WORDS }
 
     /** Every word of [text] as [tokenize] splits it, stop words included, so a passage's language can be read. */
     internal fun words(text: String): List<String> =

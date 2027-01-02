@@ -85,45 +85,74 @@ class ThemeDecisions {
     fun rootOf(signature: String): String = groupContaining(signature)?.minOrNull() ?: signature
 
     /**
-     * Re-key every choice after themes changed signature ([moves], old to new), and
-     * return whether anything changed. A choice already made under a new signature is
-     * kept over one moved onto it.
+     * The clustering these choices are keyed to ([DigestEngine.clusterKey]), or null for
+     * a file saved before this was recorded. It keeps a move from being applied twice
+     * when the choices were saved but the clusters they moved to were not.
      */
-    fun move(moves: Map<String, String>): Boolean {
+    var alignedTo: String? = null
+        private set
+
+    /**
+     * Re-key every choice from the clustering [from] to the clustering [to] and return
+     * whether there is anything new to save. [moves] gives each signature that changed
+     * its new one, or null when its theme is gone and its choices go with it. Does
+     * nothing but note [to] when the choices are not keyed to [from]. All at once, not
+     * one by one: a signature can be vacated by one theme and taken by another.
+     */
+    fun move(
+        moves: Map<String, String?>,
+        from: String?,
+        to: String,
+    ): Boolean {
         val before = toJson()
-        val rootNames = merges.associate { it.min() to names[it.min()] }
-        val rootPins = merges.associate { it.min() to (it.min() in pinned) }
-        for ((old, new) in moves) {
-            names.remove(old)?.let { names.putIfAbsent(new, it) }
-            if (pinned.remove(old)) pinned.add(new)
-        }
-        for (group in merges) {
-            val oldRoot = group.min()
-            val moved = group.map { moves[it] ?: it }
-            group.clear()
-            group.addAll(moved)
-            val newRoot = group.min()
-            val follower = moves[oldRoot] ?: oldRoot
-            if (newRoot != follower) {
-                moveRoot(follower, newRoot, rootNames[oldRoot], rootPins.getValue(oldRoot))
-            }
-        }
+        if (alignedTo == null || alignedTo == from) rekey(moves)
+        alignedTo = to
         return toJson() != before
     }
 
-    // A merged theme's own name and pin sit under its group's smallest signature. When a
-    // different part becomes the smallest, they go with the group, replacing whatever
-    // that part had from before the merge, so the theme looks exactly as it did.
-    private fun moveRoot(
-        from: String,
-        to: String,
-        name: String?,
-        pin: Boolean,
+    private fun rekey(moves: Map<String, String?>) {
+        // A choice left from long ago under a signature now being moved onto would show
+        // through, so it is cleared first.
+        val changes = HashMap<String, String?>(moves)
+        moves.values.filterNotNull().forEach { if (it !in changes) changes[it] = null }
+
+        fun after(signature: String): String? = if (signature in changes) changes[signature] else signature
+
+        val newNames = HashMap<String, String>()
+        names.forEach { (signature, name) -> after(signature)?.let { newNames[it] = name } }
+        val newPins = pinned.mapNotNullTo(LinkedHashSet()) { after(it) }
+        val newMerges = mutableListOf<MutableSet<String>>()
+        for (group in merges) {
+            val parts = group.mapNotNullTo(mutableSetOf()) { after(it) }
+            val oldRoot = group.min()
+            val newRoot = parts.minOrNull() ?: continue
+            if (parts.size > 1) newMerges.add(parts)
+            if (newRoot != after(oldRoot)) {
+                after(oldRoot)?.let {
+                    newNames.remove(it)
+                    newPins.remove(it)
+                }
+                giveRoot(newRoot, oldRoot, newNames, newPins)
+            }
+        }
+        clearAll()
+        names.putAll(newNames)
+        pinned.addAll(newPins)
+        merges.addAll(newMerges)
+    }
+
+    // A merged theme's own name and pin sit under its smallest signature. They stay with
+    // the group when another part becomes the smallest, replacing any that part had from
+    // before the merge.
+    private fun giveRoot(
+        newRoot: String,
+        oldRoot: String,
+        newNames: MutableMap<String, String>,
+        newPins: MutableSet<String>,
     ) {
-        names.remove(from)
-        pinned.remove(from)
-        rename(to, name.orEmpty())
-        pin(to, pin)
+        val name = names[oldRoot]
+        if (name != null) newNames[newRoot] = name else newNames.remove(newRoot)
+        if (oldRoot in pinned) newPins.add(newRoot) else newPins.remove(newRoot)
     }
 
     private fun groupContaining(signature: String): MutableSet<String>? = merges.firstOrNull { signature in it }
@@ -136,6 +165,7 @@ class ThemeDecisions {
                 putJsonArray("merges") {
                     merges.forEach { group -> addJsonArray { group.sorted().forEach { add(it) } } }
                 }
+                alignedTo?.let { put("alignedTo", it) }
             }
         return Json.encodeToString(JsonObject.serializer(), obj)
     }
@@ -149,6 +179,7 @@ class ThemeDecisions {
      */
     fun load(serialized: String): Boolean {
         clearAll()
+        alignedTo = null
         return try {
             val obj = Json.parseToJsonElement(serialized).jsonObject
             obj["names"]?.let { element ->
@@ -162,6 +193,7 @@ class ThemeDecisions {
                     merges.add(group.jsonArray.map { it.jsonPrimitive.content }.toMutableSet())
                 }
             }
+            alignedTo = obj["alignedTo"]?.jsonPrimitive?.content
             true
         } catch (ignored: IllegalArgumentException) {
             clearAll()

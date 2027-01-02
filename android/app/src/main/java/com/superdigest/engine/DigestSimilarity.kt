@@ -34,6 +34,9 @@ data class Neighbour(
 class DigestSimilarity(
     private val digests: List<Digest>,
 ) {
+    /** How this collection's text is split into the words that matter to it. */
+    internal val terms = DiscoveryTerms(digests.map { it.discoveryText() })
+
     private val vectors: List<Map<String, Double>> = buildVectors()
     private val norms: List<Double> = vectors.map { vector -> sqrt(vector.values.sumOf { it * it }) }
 
@@ -65,7 +68,7 @@ class DigestSimilarity(
         }
 
     private val fillerIsListed: Boolean by lazy {
-        DiscoveryTerms.fillerShare(digests.map { it.discoveryText() }) >= LISTED_FILLER_SHARE
+        terms.fillerShare(digests.map { it.discoveryText() }) >= LISTED_FILLER_SHARE
     }
 
     private fun buildIdentityIndex(): Map<Digest, Int> {
@@ -109,7 +112,7 @@ class DigestSimilarity(
         val termCounts =
             digests.map { digest ->
                 val counts = HashMap<String, Int>()
-                for (term in DiscoveryTerms.of(digest.discoveryText())) {
+                for (term in terms.of(digest.discoveryText())) {
                     counts[term] = (counts[term] ?: 0) + 1
                 }
                 for (term in counts.keys) {

@@ -9,6 +9,8 @@ package com.superdigest.engine
  */
 internal enum class FillerWords(
     words: String,
+    /** English stop words that are ordinary nouns here, and so are kept: "le but" is the goal. */
+    val meaningful: Set<String> = emptySet(),
 ) {
     FRENCH(
         """
@@ -24,6 +26,7 @@ internal enum class FillerWords(
         toi ton toujours tous tout toute toutes trop très tu un une vers voici voilà vos votre vous ça étaient étais
         était étant étions été êtes être
         """,
+        meaningful = setOf("but", "an", "as", "if"),
     ),
     SPANISH(
         """
@@ -38,6 +41,7 @@ internal enum class FillerWords(
         tanto te tenemos tener tengo tenía ti tiene tienen toda todas todavía todo todos tras tu tus tú un una unas
         uno unos usted ustedes ya yo él
         """,
+        meaningful = setOf("once"),
     ),
     GERMAN(
         """
@@ -54,6 +58,7 @@ internal enum class FillerWords(
         werden wie wieder will wir wird wo wollen wollte worden wurde wurden während wäre wären würde zu zum zur zwar
         zwischen über
         """,
+        meaningful = setOf("all"),
     ),
     ITALIAN(
         """
@@ -67,6 +72,7 @@ internal enum class FillerWords(
         questo qui quindi sarà se sei sempre senza si sia siamo siano sono sopra sotto sta stata stati su sua sue
         sugli sui sul sulla sulle suo suoi tra tu tutta tutte tutti tutto un una uno verso vi voi
         """,
+        meaningful = setOf("once"),
     ),
     PORTUGUESE(
         """
@@ -102,7 +108,7 @@ internal enum class FillerWords(
      * nor ordinary English words, so an English passage about pouring, a war or a son
      * is never read as French or German.
      */
-    val telling: Set<String> by lazy { all.filterNot { Tokenizer.isStopWord(it) || it in ENGLISH_LOOKALIKES }.toSet() }
+    val telling: Set<String> by lazy { all.filterNot { it in Tokenizer.STOP_WORDS || it in ENGLISH_LOOKALIKES }.toSet() }
 }
 
 private val WHITESPACE = Regex("\\s+")
@@ -110,10 +116,11 @@ private val WHITESPACE = Regex("\\s+")
 // Filler in some language above that is also an English word, name or acronym.
 private val ENGLISH_LOOKALIKES: Set<String> =
     """
-    ad agora ai al ali allen als ante autre aux ben bene bin bis car chi ci com come comment con contra da dagli dal
-    dall dan dell dem den die dies dir dit door dos dove due ed elk ella em encore er era esa eso eu fa fare font fra
-    ha han hat hay hem hier hin hoe hun ins io kan las lei li lo logo los ma man mas men met mi mia mir mis mit molto
-    mon mucho muss na nada nas nell nog noi non nos nu num nun ob om ons op ora os par para pas pendant per plus poco
-    poi pour pur reeds sans sea sean seine sem sera si sia sin sob solo son sous soy sta steeds sue sur são ta tan
-    tel tem tes ti todo ton tot tout tra tu um un uno uns van verso vi vos want war waren wat wel wie wil wo ya yo ze
+    ad agora ai al ali allen als ante aus autre aux ben bene bin bis car ces cet chi ci com come comment con contra
+    da dagli dal dall dan das dei dell dem den die dies dir dit door dos dove due ed elk ella em encore er era esa
+    eso est eu fa fare font fra ha haar hab hai han hat hay hem hier hin hoe hun ins io ist kan las lei li lo logo
+    los ma man mas men mes met mi mia mir mis mit molto mon mucho muss na nach nada nas nell nog noi non nos nu num
+    nun ob om ons op ora os par para pas pendant per plus poco poi pour pur reeds sans sea sean sei seine sem ser
+    sera ses si sia sie sin sob solo son sous soy sta steeds sue sur são ta tan tel tem ter tes ti todo ton tot tout
+    tra tu um uma un uno uns van verso vi vor vos want war waren wat wel wie wil wo ya yo ze
     """.trim().split(WHITESPACE).toSet()

@@ -19,13 +19,14 @@ object KeyPhrases {
      * that starts or ends on one of the [common] words is passed over: it is a fragment
      * around a word the whole collection uses, not a topic.
      */
-    fun topPhrase(
+    internal fun topPhrase(
         texts: List<String>,
         common: Set<String> = emptySet(),
+        terms: DiscoveryTerms = DiscoveryTerms(texts),
     ): String? {
         val counts = LinkedHashMap<String, Int>()
         for (text in texts) {
-            val tokens = DiscoveryTerms.of(text)
+            val tokens = terms.of(text)
             PHRASE_LENGTHS
                 .flatMap { size -> tokens.windowed(size) }
                 .filterNot { it.first() in common || it.last() in common }
