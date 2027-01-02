@@ -30,6 +30,7 @@ import RelatedPanel from './RelatedPanel';
 import KnowledgeTree from './KnowledgeTree';
 import KnowledgeGraph from './KnowledgeGraph';
 import KnowledgeTimeline from './KnowledgeTimeline';
+import ThemeSlider from './ThemeSlider';
 import HelpOverlay from './HelpOverlay';
 import LoadingOverlay from './LoadingOverlay';
 import DigestDetail from './DigestDetail';
@@ -89,6 +90,9 @@ export default function HomeScreen(): React.JSX.Element {
     null,
   );
   const [mapMode, setMapMode] = useState<'tree' | 'graph' | 'timeline'>('tree');
+  // How many themes the tree and graph draw. Null means all of them, so an
+  // untouched map keeps up as themes finish loading; a chosen limit is kept.
+  const [mapLimit, setMapLimit] = useState<number | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
   const [scope, setScope] = useState<'theme' | 'all'>('all');
   const [rediscover, setRediscover] = useState<Digest[] | null>(null);
@@ -747,6 +751,21 @@ export default function HomeScreen(): React.JSX.Element {
     () => themes.filter(theme => theme.custom),
     [themes],
   );
+  const mapTotal = Math.min(themes.length, MAP_CAP);
+  const mapShown = Math.min(mapLimit ?? mapTotal, mapTotal);
+  const treeThemes = useMemo(
+    () => themes.slice(0, mapShown),
+    [themes, mapShown],
+  );
+  // One slider for both the tree and the graph, so they share the setting. The
+  // top stop means "all" rather than today's count, so it follows a later change.
+  const themeSlider = (
+    <ThemeSlider
+      value={mapShown}
+      total={mapTotal}
+      onChange={next => setMapLimit(next === mapTotal ? null : next)}
+    />
+  );
   // Keep the ref loadThemes reads in step with the open theme's signature, so a
   // reload can re-find it by signature without loadThemes depending on state.
   useEffect(() => {
@@ -941,13 +960,15 @@ export default function HomeScreen(): React.JSX.Element {
                   </Pressable>
                 </View>
                 {mapMode === 'tree' ? (
-                  <KnowledgeTree
-                    themes={themes.slice(0, MAP_CAP)}
-                    onOpen={setDetail}
-                  />
+                  <>
+                    {themeSlider}
+                    <KnowledgeTree themes={treeThemes} onOpen={setDetail} />
+                  </>
                 ) : mapMode === 'graph' ? (
                   <KnowledgeGraph
                     themes={themes}
+                    limit={mapLimit ?? undefined}
+                    header={themeSlider}
                     onOpenTheme={index => onSelectTab(`theme-${index}`)}
                   />
                 ) : (

@@ -62,14 +62,29 @@ internal object ClusterSnapshot {
         expectedKey: String,
         byId: Map<String, Digest>,
     ): List<Cluster>? {
-        val snapshot =
-            try {
-                json.decodeFromString(Snapshot.serializer(), serialized)
-            } catch (ignored: IllegalArgumentException) {
-                null
-            }
+        val snapshot = parse(serialized)
         return if (snapshot == null || snapshot.key != expectedKey) null else rehydrate(snapshot.themes, byId)
     }
+
+    /**
+     * The themes in [serialized] whatever its key, by signature and member id only, so
+     * the user's choices can be followed into the themes that replace them
+     * ([ThemeCarryOver]), and the key they were saved under. Null when the text is corrupt.
+     */
+    fun savedThemes(serialized: String): SavedThemes? =
+        parse(serialized)?.let { snapshot ->
+            SavedThemes(
+                snapshot.key,
+                snapshot.themes.map { SavedTheme(it.keywords.joinToString("\u0000"), it.members.toSet()) },
+            )
+        }
+
+    private fun parse(serialized: String): Snapshot? =
+        try {
+            json.decodeFromString(Snapshot.serializer(), serialized)
+        } catch (ignored: IllegalArgumentException) {
+            null
+        }
 
     private fun rehydrate(
         themes: List<ThemeRecord>,

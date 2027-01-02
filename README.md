@@ -70,13 +70,17 @@ knowledge map sit on top.
 </table>
 
 A few things worth calling out. Themes are clustered and named automatically from
-the words the digests share, I never tag anything by hand. Related ideas lean on
+the words the digests share, I never tag anything by hand. Filler like "the" or
+"de la" is left out of that in English, French, Spanish, German, Italian,
+Portuguese and Dutch, so a theme is named for its subject. Related ideas lean on
 the distinctive words two passages share, not the ones half the collection uses,
 so the links stay meaningful, each with the reason it connects and a jump back to
 its source. The map draws the collection three ways: a tree from a root out to a
 branch per theme, a graph with the themes on spokes and cross-theme links
 (dashed for suggested, solid for confirmed) that you can filter and drill into,
 and a timeline that places a dot for every captured passage along a dated axis.
+When the tree or graph gets crowded, a "Themes shown" slider thins it to an
+overview: my own themes stay first, then pinned ones, then the largest.
 
 <p align="center">
   <img src="docs/screenshots/tour.gif" width="320" alt="Every screen in SuperDigest"><br>

@@ -47,6 +47,14 @@ class DigestEngine {
     // doing and does not rewrite an unchanged cache on every themes() call.
     private var clustersPersisted = true
 
+    // The themes from before the digests changed, or of a saved snapshot that no longer
+    // applies, held until the next
+    // clustering so the user's renames, pins and merges can follow them.
+    private var outdatedThemes: SavedThemes? = null
+
+    // True once such a move changed the user's theme choices and they are not yet saved.
+    private var themeChoicesMoved = false
+
     // Optional sink for progress during load and clustering, so the UI can show
     // the user how far along a large import is. Null by default (and in tests
     // that do not care), set by the bridge to forward updates to JS.
@@ -197,6 +205,9 @@ class DigestEngine {
         digests = derived.toList()
         index = DigestIndex(digests)
         similarity = DigestSimilarity(digests)
+        // Removing a digest can shift a theme's keywords too, so its edits follow it here
+        // as they do across a relaunch.
+        if (clusterCache.isNotEmpty()) outdatedThemes = SavedThemes(themeChoices.alignedTo, clusterCache.map { it.saved() })
         clusterThreshold = null
         clusterCache = emptyList()
         clustersPersisted = true
@@ -340,8 +351,23 @@ class DigestEngine {
             clusterCache = DigestClusterer(digests, similarity, edgeThreshold, progress).cluster()
             clusterThreshold = edgeThreshold
             clustersPersisted = false
+            val moves = ThemeCarryOver.moves(outdatedThemes?.themes.orEmpty(), clusterCache)
+            if (themeChoices.move(moves, outdatedThemes?.key, clusterKey(edgeThreshold))) themeChoicesMoved = true
+            outdatedThemes = null
         }
         return clusterCache
+    }
+
+    /**
+     * Whether the user's theme choices were re-keyed to follow their themes and are not
+     * saved yet. Save them before the new snapshot: the old one is what the move is
+     * worked out from, so it must outlive a failed write.
+     */
+    fun themeChoicesNeedPersist(): Boolean = themeChoicesMoved
+
+    /** Record that the theme choices have been saved; call only after the write succeeds. */
+    fun markThemeChoicesPersisted() {
+        themeChoicesMoved = false
     }
 
     /**
@@ -408,14 +434,22 @@ class DigestEngine {
      * corpus and [edgeThreshold], so a relaunch skips the clustering rebuild;
      * returns whether it did. A snapshot from a changed corpus, a tuned algorithm
      * or a different threshold is rejected, and a corrupt one degrades to a
-     * rebuild, so a stale or damaged snapshot never yields wrong themes.
+     * rebuild, so a stale or damaged snapshot never yields wrong themes. A rejected
+     * snapshot is still remembered long enough for the user's renames, pins and merges
+     * to follow their themes into the rebuilt ones.
      */
     fun restoreClusters(
         serialized: String,
         edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD,
     ): Boolean {
         val restored = ClusterSnapshot.decode(serialized, clusterKey(edgeThreshold), digests.associateBy { it.id })
-        if (restored == null || !coversEveryDigestOnce(restored)) return false
+        if (restored == null || !coversEveryDigestOnce(restored)) {
+            // Themes remembered from this session are newer than any on disk.
+            outdatedThemes = outdatedThemes ?: ClusterSnapshot.savedThemes(serialized)
+            return false
+        }
+        outdatedThemes = null
+        if (themeChoices.move(emptyMap(), null, clusterKey(edgeThreshold))) themeChoicesMoved = true
         clusterCache = restored
         clusterThreshold = edgeThreshold
         clustersPersisted = true
@@ -460,7 +494,7 @@ class DigestEngine {
         // in; no automatic cluster empties as a side effect.
         val grouped = LinkedHashMap<String, MutableList<Cluster>>()
         clusters(edgeThreshold).forEach { cluster ->
-            grouped.getOrPut(themeChoices.rootOf(signatureOf(cluster))) { mutableListOf() }.add(cluster)
+            grouped.getOrPut(themeChoices.rootOf(cluster.signature())) { mutableListOf() }.add(cluster)
         }
         val autoViews =
             grouped.map { (identity, parts) ->
@@ -606,8 +640,6 @@ class DigestEngine {
     fun themesBySize(edgeThreshold: Double = DigestClusterer.DEFAULT_EDGE_THRESHOLD): List<Cluster> =
         themeViews(edgeThreshold).map { it.cluster }
 
-    private fun signatureOf(cluster: Cluster): String = cluster.keywords.joinToString("\u0000")
-
     /**
      * The knowledge graph: the themes (biggest first, capped at the map's node
      * limit) and the cross-theme connections between them, for the "Collection at
@@ -674,7 +706,8 @@ class DigestEngine {
         // Bumped when a change to tokenizing, weighting or clustering alters the
         // themes a given corpus produces, so a snapshot from an older build is
         // rejected and the themes are rebuilt rather than shown stale.
-        const val ALGORITHM_VERSION = 1
+        // 2: filler words of languages other than English no longer form or name themes.
+        const val ALGORITHM_VERSION = 2
 
         /** How many digests to resurface for rediscovery by default. */
         const val DEFAULT_REDISCOVER = 5
